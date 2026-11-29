@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Subcategoria } from './subcategoria.entity.js';
@@ -61,6 +61,21 @@ export class SubcategoriaService {
   // Baja lógica — RF11
   async bajaLogica(id: number, id_usuario_admin?: number): Promise<Subcategoria | null> {
     const antes = await this.repo.findOneBy({ id_subcategoria: id });
+
+    // No se elimina una subcategoría que todavía tiene productos activos
+    if (antes) {
+      const [uso] = await this.repo.manager.query(
+        `SELECT COUNT(*) AS productos FROM producto WHERE id_subcategoria = $1 AND estado = 'activa'`,
+        [id],
+      );
+      const productos = Number(uso?.productos ?? 0);
+      if (productos > 0) {
+        throw new ConflictException(
+          `No se puede eliminar la subcategoría "${antes.nombre}": tiene ${productos} producto${productos === 1 ? '' : 's'}. Movelos a otra subcategoría o eliminalos antes.`,
+        );
+      }
+    }
+
     await this.repo.update(id, { estado: EstadoGeneral.INACTIVA });
 
     if (antes) {

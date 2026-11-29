@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { CategoriaService } from './categoria.service';
 import { Categoria, EstadoGeneral } from './categoria.entity';
 import { Opcion } from '../opcion/opcion.entity';
@@ -158,6 +158,7 @@ describe('CategoriaService', () => {
 
   describe('bajaLogica()', () => {
     it('marca la categoría como inactiva y audita la eliminación', async () => {
+      mockRepo.manager.query.mockResolvedValue([{ productos: '0', subcategorias: '0' }]);
       mockRepo.findOne
         .mockResolvedValueOnce(anillos)
         .mockResolvedValueOnce({ ...anillos, estado: EstadoGeneral.INACTIVA });
@@ -172,6 +173,22 @@ describe('CategoriaService', () => {
         datos_anteriores: { nombre: 'Anillos', estado: EstadoGeneral.ACTIVA },
         datos_nuevos: { estado: EstadoGeneral.INACTIVA },
       });
+    });
+
+    it('no la elimina si tiene productos activos (409) y no audita', async () => {
+      mockRepo.findOne.mockResolvedValue(anillos);
+      mockRepo.manager.query.mockResolvedValue([{ productos: '3', subcategorias: '2' }]);
+      await expect(service.bajaLogica(1, 2)).rejects.toThrow(ConflictException);
+      await expect(service.bajaLogica(1, 2)).rejects.toThrow('tiene 3 productos');
+      expect(mockRepo.update).not.toHaveBeenCalled();
+      expect(mockAuditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('no la elimina si no tiene productos pero sí subcategorías activas (409)', async () => {
+      mockRepo.findOne.mockResolvedValue(anillos);
+      mockRepo.manager.query.mockResolvedValue([{ productos: '0', subcategorias: '1' }]);
+      await expect(service.bajaLogica(1, 2)).rejects.toThrow('tiene 1 subcategoría');
+      expect(mockRepo.update).not.toHaveBeenCalled();
     });
 
     it('lanza NotFoundException si no existe', async () => {
