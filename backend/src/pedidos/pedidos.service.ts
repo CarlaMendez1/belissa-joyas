@@ -9,6 +9,7 @@ import { EmailService } from '../email/email.service.js';
 import { armarCorreoHtml } from '../email/plantilla-email.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
 import { normalizarTexto, traducirErrorBD } from '../common/db-errors.js';
+import { armarTextoRetiro } from '../common/horario-retiro.js';
 import { tomar } from '../common/auditoria-utils.js';
 import { CambiarEstadoEnvioDto, ESTADOS_ENVIO } from './dto/cambiar-estado-envio.dto.js';
 
@@ -320,12 +321,20 @@ export class PedidosService {
     }
 
     if (venta.estado_envio === 'retiro_listo') {
-      let direccion = '';
-      try {
-        direccion = await this.configuracionService.findByClave('retiro_local_direccion');
-      } catch (e) {
-        if (!(e instanceof NotFoundException)) throw e;
-      }
+      const leer = async (clave: string) => {
+        try {
+          return await this.configuracionService.findByClave(clave);
+        } catch (e) {
+          if (e instanceof NotFoundException) return '';
+          throw e;
+        }
+      };
+      const direccion = armarTextoRetiro(
+        await leer('retiro_local_direccion'),
+        await leer('retiro_local_dias'),
+        await leer('retiro_local_hora_desde'),
+        await leer('retiro_local_hora_hasta'),
+      );
       const lineas = [
         `Hola ${nombre}!`,
         '',

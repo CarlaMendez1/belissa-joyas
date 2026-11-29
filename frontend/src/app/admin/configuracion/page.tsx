@@ -11,7 +11,7 @@ const CLAVES_TIEMPO = ['tiempo_abandono_carrito_minutos'];
 // Claves que son una cantidad entera de unidades (0 o más)
 const CLAVES_UNIDADES = ['stock_minimo'];
 // Estas claves se editan desde la pantalla de Envíos, no desde acá
-const CLAVES_DE_ENVIOS = ['envio_precio_base', 'envio_gratis_desde', 'retiro_local_activo', 'retiro_local_direccion'];
+const CLAVES_DE_ENVIOS = ['envio_precio_base', 'envio_gratis_desde', 'retiro_local_activo', 'retiro_local_direccion', 'retiro_local_dias', 'retiro_local_hora_desde', 'retiro_local_hora_hasta'];
 
 const NOMBRES_AMIGABLES: Record<string, string> = {
   tiempo_abandono_carrito_minutos: 'Tiempo de inactividad para considerar un carrito abandonado',

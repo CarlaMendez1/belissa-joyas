@@ -16,7 +16,10 @@ const NOMBRES_CLAVE: Record<string, string> = {
   envio_precio_base: 'Precio base de envío',
   envio_gratis_desde: 'Envío gratis desde',
   retiro_local_activo: 'Permitir retiro en local',
-  retiro_local_direccion: 'Dirección y horarios del local',
+  retiro_local_direccion: 'Dirección del local',
+  retiro_local_dias: 'Días de retiro',
+  retiro_local_hora_desde: 'Hora de apertura (retiro)',
+  retiro_local_hora_hasta: 'Hora de cierre (retiro)',
   tiempo_abandono_carrito_minutos: 'Tiempo para considerar un carrito abandonado',
 };
 
