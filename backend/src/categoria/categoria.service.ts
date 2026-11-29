@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Categoria, EstadoGeneral } from './categoria.entity.js';
@@ -96,6 +96,29 @@ export class CategoriaService {
 
   async bajaLogica(id: number, id_usuario_admin?: number): Promise<Categoria> {
     const antes = await this.findById(id);
+
+    // No se elimina una categoría que todavía tiene contenido: primero hay que mover o
+    // eliminar sus productos y después sus subcategorías (si no, quedarían huérfanos).
+    const [uso] = await this.repo.manager.query(
+      `SELECT (SELECT COUNT(*) FROM producto p
+                 JOIN subcategoria s ON s.id_subcategoria = p.id_subcategoria
+                WHERE s.id_categoria = $1 AND p.estado = 'activa') AS productos,
+              (SELECT COUNT(*) FROM subcategoria WHERE id_categoria = $1 AND estado = 'activa') AS subcategorias`,
+      [id],
+    );
+    const productos = Number(uso?.productos ?? 0);
+    const subcategorias = Number(uso?.subcategorias ?? 0);
+    if (productos > 0) {
+      throw new ConflictException(
+        `No se puede eliminar la categoría "${antes.nombre}": tiene ${productos} producto${productos === 1 ? '' : 's'}. Movelos a otra categoría o eliminalos antes.`,
+      );
+    }
+    if (subcategorias > 0) {
+      throw new ConflictException(
+        `No se puede eliminar la categoría "${antes.nombre}": tiene ${subcategorias} subcategoría${subcategorias === 1 ? '' : 's'}. Eliminá primero las subcategorías.`,
+      );
+    }
+
     await this.repo.update(id, { estado: EstadoGeneral.INACTIVA });
     await this.auditoriaService.registrar({
       id_usuario: id_usuario_admin,
