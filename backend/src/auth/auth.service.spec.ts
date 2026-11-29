@@ -219,4 +219,16 @@ describe('AuthService', () => {
       expect(mockUsuarioService.save).not.toHaveBeenCalled();
     });
   });
+
+  describe('duración del token', () => {
+    const usuario = (rol: RolUsuario) => ({ id_usuario: 7, email: 'x@x.com', nombre: 'N', apellido: 'A', rol, password_hash: 'h' });
+
+    it('el token de un cliente dura 24 horas y el de un administrador 8 horas', async () => {
+      const generar = (authService as any).generarToken.bind(authService);
+      generar(usuario(RolUsuario.CLIENTE));
+      expect(mockJwtService.sign).toHaveBeenLastCalledWith(expect.objectContaining({ rol: RolUsuario.CLIENTE }), { expiresIn: '24h' });
+      generar(usuario(RolUsuario.ADMINISTRADOR));
+      expect(mockJwtService.sign).toHaveBeenLastCalledWith(expect.objectContaining({ rol: RolUsuario.ADMINISTRADOR }), { expiresIn: '8h' });
+    });
+  });
 });

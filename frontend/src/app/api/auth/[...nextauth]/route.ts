@@ -3,7 +3,12 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import GoogleProvider from 'next-auth/providers/google';
 import axios from 'axios';
 
+// La sesión web dura lo mismo que el token de la API: 24 h para clientes y 8 h para administración.
+const HORA = 60 * 60 * 1000;
+const duracionSesion = (rol?: string) => (rol === 'administrador' ? 8 : 24) * HORA;
+
 const handler = NextAuth({
+  session: { strategy: 'jwt', maxAge: 24 * 60 * 60 },
   providers: [
     CredentialsProvider({
       name: 'Credentials',
@@ -71,12 +76,18 @@ const handler = NextAuth({
       if (user) {
         token.access_token = (user as any).access_token;
         token.role         = (user as any).role;
+        // Vencimiento absoluto (no se renueva con el uso, igual que el token de la API)
+        token.expira       = Date.now() + duracionSesion((user as any).role);
       }
       return token;
     },
     async session({ session, token }) {
       (session as any).access_token = token.access_token;
       (session.user as any).role    = token.role;
+      (session as any).expira       = token.expira;
+      if (token.expira && Date.now() > (token.expira as number)) {
+        (session as any).error = 'SesionExpirada';
+      }
       return session;
     },
   },

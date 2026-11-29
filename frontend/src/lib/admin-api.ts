@@ -1,3 +1,5 @@
+import { sesionVencida } from './sesion';
+
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 function headers(token: string) {
@@ -9,6 +11,7 @@ function headers(token: string) {
 
 async function manejarRespuesta(res: Response) {
   if (!res.ok) {
+    if (res.status === 401) sesionVencida();
     const data = await res.json().catch(() => null);
     throw new Error(data?.message || `Error ${res.status}`);
   }
