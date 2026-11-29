@@ -1,14 +1,22 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { getProductos, getSubcategorias, getCategorias, etiquetaSubcategoria } from '@/lib/api';
 import { crearProducto, eliminarProducto } from '@/lib/admin-api';
-import { Plus, Trash2, X, ChevronRight } from 'lucide-react';
+import { Plus, Trash2, X, ChevronRight, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ConfirmDialog from '@/components/confirm-dialog';
+
+// Para buscar sin importar mayúsculas ni tildes ("Pulsera" encuentra "pulsera" y "PÚLSERA")
+const normalizar = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 
 export default function AdminProductosListaPage() {
   const { data: session } = useSession();
@@ -29,6 +37,11 @@ export default function AdminProductosListaPage() {
 
   const [confirmando, setConfirmando] = useState<any>(null);
 
+  // Filtros de la lista
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [filtroSubcategoria, setFiltroSubcategoria] = useState('');
+
   async function cargar() {
     setCargando(true);
     const [prods, subs, cats] = await Promise.all([getProductos(), getSubcategorias(), getCategorias()]);
@@ -47,6 +60,36 @@ export default function AdminProductosListaPage() {
       subcategorias.find((s: any) => s.id_subcategoria === id_subcategoria),
       categorias,
     );
+  }
+
+  // Subcategorías que se ofrecen en el filtro: solo las de la categoría elegida
+  const subcategoriasDelFiltro = useMemo(
+    () =>
+      filtroCategoria
+        ? subcategorias.filter((s: any) => String(s.id_categoria) === filtroCategoria)
+        : subcategorias,
+    [subcategorias, filtroCategoria],
+  );
+
+  const productosFiltrados = useMemo(() => {
+    const q = normalizar(busqueda);
+    const categoriaDeSub = new Map<number, number>(
+      subcategorias.map((s: any) => [s.id_subcategoria, s.id_categoria]),
+    );
+    return productos.filter((p: any) => {
+      if (q && !normalizar(`${p.nombre} ${p.codigo_sku ?? ''}`).includes(q)) return false;
+      if (filtroSubcategoria && String(p.id_subcategoria) !== filtroSubcategoria) return false;
+      if (filtroCategoria && String(categoriaDeSub.get(p.id_subcategoria)) !== filtroCategoria) return false;
+      return true;
+    });
+  }, [productos, subcategorias, busqueda, filtroCategoria, filtroSubcategoria]);
+
+  const hayFiltros = !!(busqueda || filtroCategoria || filtroSubcategoria);
+
+  function limpiarFiltros() {
+    setBusqueda('');
+    setFiltroCategoria('');
+    setFiltroSubcategoria('');
   }
 
   function abrirCrear() {
@@ -159,6 +202,64 @@ export default function AdminProductosListaPage() {
       ) : productos.length === 0 ? (
         <p className="text-stone-400">No hay productos cargados.</p>
       ) : (
+        <>
+        <div className="flex flex-wrap items-center gap-3 mb-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Input
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar por nombre o SKU"
+              aria-label="Buscar producto"
+              className="pl-9"
+            />
+          </div>
+          <select
+            value={filtroCategoria}
+            onChange={(e) => {
+              setFiltroCategoria(e.target.value);
+              setFiltroSubcategoria('');
+            }}
+            aria-label="Filtrar por categoría"
+            className="h-9 rounded-md border border-stone-300 bg-white px-3 text-sm text-stone-700"
+          >
+            <option value="">Todas las categorías</option>
+            {categorias.map((c: any) => (
+              <option key={c.id_categoria} value={c.id_categoria}>
+                {c.nombre}
+              </option>
+            ))}
+          </select>
+          <select
+            value={filtroSubcategoria}
+            onChange={(e) => setFiltroSubcategoria(e.target.value)}
+            aria-label="Filtrar por subcategoría"
+            className="h-9 rounded-md border border-stone-300 bg-white px-3 text-sm text-stone-700"
+          >
+            <option value="">Todas las subcategorías</option>
+            {subcategoriasDelFiltro.map((s: any) => (
+              <option key={s.id_subcategoria} value={s.id_subcategoria}>
+                {filtroCategoria ? s.nombre : etiquetaSubcategoria(s, categorias)}
+              </option>
+            ))}
+          </select>
+          {hayFiltros && (
+            <button type="button" onClick={limpiarFiltros} className="text-sm text-cocoa-taupe underline">
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-stone-500 mb-3 ml-0.5">
+          Mostrando {productosFiltrados.length} de {productos.length} productos
+        </p>
+        {productosFiltrados.length === 0 ? (
+          <div className="bg-white border border-stone-200 rounded-xl p-8 text-center">
+            <p className="text-stone-500 mb-3">Ningún producto coincide con la búsqueda.</p>
+            <button type="button" onClick={limpiarFiltros} className="text-sm text-cocoa-taupe underline">
+              Limpiar filtros
+            </button>
+          </div>
+        ) : (
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-stone-50 text-stone-500 text-left">
@@ -170,7 +271,7 @@ export default function AdminProductosListaPage() {
               </tr>
             </thead>
             <tbody>
-              {productos.map((p: any) => (
+              {productosFiltrados.map((p: any) => (
                 <tr key={p.id_producto} className="border-t border-stone-100">
                   <td className="px-4 py-3 font-mono text-xs text-stone-500">{p.codigo_sku}</td>
                   <td className="px-4 py-3 text-stone-800">{p.nombre}</td>
@@ -193,6 +294,8 @@ export default function AdminProductosListaPage() {
             </tbody>
           </table>
         </div>
+        )}
+        </>
       )}
 
       <ConfirmDialog

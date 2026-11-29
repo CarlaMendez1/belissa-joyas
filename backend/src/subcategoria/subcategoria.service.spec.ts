@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SubcategoriaService } from './subcategoria.service';
@@ -9,7 +10,7 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity';
 describe('SubcategoriaService', () => {
   let service: SubcategoriaService;
 
-  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn() };
+  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() } };
   const mockAuditoria = { registrar: jest.fn() };
 
   const solitarios = { id_subcategoria: 4, id_categoria: 1, nombre: 'Solitarios', descripcion: 'Anillos con una piedra', estado: EstadoGeneral.ACTIVA };
@@ -91,6 +92,7 @@ describe('SubcategoriaService', () => {
 
   describe('bajaLogica()', () => {
     it('marca como inactiva y audita la baja', async () => {
+      mockRepo.manager.query.mockResolvedValue([{ productos: '0' }]);
       mockRepo.findOneBy
         .mockResolvedValueOnce(solitarios)
         .mockResolvedValueOnce({ ...solitarios, estado: EstadoGeneral.INACTIVA });
@@ -105,6 +107,15 @@ describe('SubcategoriaService', () => {
         datos_anteriores: { nombre: 'Solitarios', estado: EstadoGeneral.ACTIVA },
         datos_nuevos: { estado: EstadoGeneral.INACTIVA },
       });
+    });
+
+    it('no la elimina si tiene productos activos (409) y no audita', async () => {
+      mockRepo.findOneBy.mockResolvedValue(solitarios);
+      mockRepo.manager.query.mockResolvedValue([{ productos: '1' }]);
+      await expect(service.bajaLogica(4, 1)).rejects.toThrow(ConflictException);
+      await expect(service.bajaLogica(4, 1)).rejects.toThrow('tiene 1 producto');
+      expect(mockRepo.update).not.toHaveBeenCalled();
+      expect(mockAuditoria.registrar).not.toHaveBeenCalled();
     });
 
     it('si no existe no audita y devuelve null (el update se ejecuta igual)', async () => {

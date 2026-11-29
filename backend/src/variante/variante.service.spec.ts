@@ -117,6 +117,31 @@ describe('VarianteService', () => {
     });
   });
 
+  describe('validación de stock', () => {
+    it('create() rechaza un stock negativo', async () => {
+      await expect(
+        service.create({ id_producto: 1, precio_venta: 100, stock_disponible: -3 } as any, 3),
+      ).rejects.toThrow('El stock no puede ser negativo');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('actualizarStock() rechaza un stock negativo o con decimales y no modifica nada', async () => {
+      await expect(service.actualizarStock(1, -1, 3)).rejects.toThrow('El stock no puede ser negativo');
+      await expect(service.actualizarStock(1, 2.5, 3)).rejects.toThrow('El stock debe ser un número entero');
+      expect(mockRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('update() rechaza un stock negativo', async () => {
+      await expect(service.update(1, { stock_disponible: -5 } as any, 3)).rejects.toThrow('El stock no puede ser negativo');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('acepta stock 0', async () => {
+      mockRepo.findOneBy.mockResolvedValueOnce({ id_variante: 1, stock_disponible: 4 }).mockResolvedValueOnce({ id_variante: 1, stock_disponible: 0 });
+      await expect(service.actualizarStock(1, 0, 3)).resolves.toBeDefined();
+    });
+  });
+
   describe('actualizarStock()', () => {
     it('fija el stock (no suma) y audita el valor anterior', async () => {
       mockRepo.findOneBy

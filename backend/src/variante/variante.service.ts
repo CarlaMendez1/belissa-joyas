@@ -67,7 +67,18 @@ export class VarianteService {
     }
   }
 
+  // El stock es un entero de 0 en adelante. Se valida acá además del DTO porque
+  // el stock también llega por rutas sin DTO (PATCH :id y PATCH :id/stock).
+  private validarStock(stock: unknown): void {
+    const n = Number(stock);
+    if (stock === null || stock === '' || !Number.isInteger(n)) {
+      throw new BadRequestException('El stock debe ser un número entero');
+    }
+    if (n < 0) throw new BadRequestException('El stock no puede ser negativo');
+  }
+
   async create(dto: CrearVarianteDto, id_usuario_admin: number): Promise<Variante> {
+    if (dto.stock_disponible !== undefined) this.validarStock(dto.stock_disponible);
     if (dto.caracteristicas?.length) {
       await this.validarCaracteristicasPorCategoria(dto.id_producto, dto.caracteristicas);
     }
@@ -99,6 +110,7 @@ export class VarianteService {
   }
 
   async actualizarStock(id: number, cantidad: number, id_usuario_admin: number): Promise<Variante> {
+    this.validarStock(cantidad);
     const varianteAntes = await this.repo.findOneBy({ id_variante: id });
     if (!varianteAntes) throw new NotFoundException(`Variante ${id} no encontrada`);
 
@@ -119,6 +131,7 @@ export class VarianteService {
   }
 
   async update(id: number, dto: Partial<CrearVarianteDto>, id_usuario_admin: number): Promise<Variante> {
+    if (dto.stock_disponible !== undefined) this.validarStock(dto.stock_disponible);
     const variante = await this.repo.findOneBy({ id_variante: id });
     if (!variante) throw new NotFoundException(`Variante ${id} no encontrada`);
 
