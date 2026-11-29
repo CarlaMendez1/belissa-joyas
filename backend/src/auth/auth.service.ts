@@ -92,7 +92,11 @@ export class AuthService {
       rol:   usuario.rol,
     };
     return {
-      access_token: this.jwtService.sign(payload),
+      // La administración vence antes (8 h) que la tienda (24 h): es la cuenta con más poder.
+      // El frontend usa los mismos tiempos para cerrar la sesión web (ver NextAuth).
+      access_token: this.jwtService.sign(payload, {
+        expiresIn: usuario.rol === RolUsuario.ADMINISTRADOR ? '8h' : '24h',
+      }),
       usuario: {
         id:       usuario.id_usuario,
         nombre:   usuario.nombre,

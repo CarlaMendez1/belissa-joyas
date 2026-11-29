@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Gem, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { signIn, getSession } from 'next-auth/react';
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,13 @@ export default function LoginForm() {
 const [error, setError] = useState<string>('');
 const [loading, setLoading] = useState(false);
 const router = useRouter();
+
+// Si llegó porque se le venció la sesión, se lo explica
+useEffect(() => {
+  if (new URLSearchParams(window.location.search).get('expirada')) {
+    setError('Tu sesión venció. Iniciá sesión de nuevo para continuar.');
+  }
+}, []);
 
 async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
   event.preventDefault();

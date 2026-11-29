@@ -1,3 +1,4 @@
+import { sesionVencida } from './sesion';
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export async function getCategorias() {
@@ -56,6 +57,7 @@ export async function getMiNivelVip(token: string) {
     cache: 'no-store',
   });
   if (!res.ok) {
+    if (res.status === 401) sesionVencida();
     const data = await res.json().catch(() => null);
     throw new Error(data?.message || `Error ${res.status}`);
   }
@@ -125,6 +127,7 @@ async function pedirConToken(token: string, ruta: string, init: RequestInit = {}
     cache: 'no-store',
   });
   if (!res.ok) {
+    if (res.status === 401) sesionVencida();
     const data = await res.json().catch(() => null);
     const mensaje = Array.isArray(data?.message) ? data.message.join('. ') : data?.message;
     throw new Error(mensaje || `Error ${res.status}`);
@@ -208,6 +211,7 @@ export async function getMisFavoritos(token: string): Promise<ProductoFavorito[]
     cache: 'no-store',
   });
   if (!res.ok) {
+    if (res.status === 401) sesionVencida();
     const data = await res.json().catch(() => null);
     throw new Error(data?.message || `Error ${res.status}`);
   }
