@@ -62,7 +62,8 @@ export default function ProductoPage() {
           setVarianteSeleccionada(data[0]);
           const inicial: Record<number, string> = {};
           data[0].caracteristicas?.forEach((c: Caracteristica) => {
-            inicial[c.id_opcion] = c.valor;
+            // Si una variante guardada tiene más de una característica de la misma opción, se parte de la primera
+            if (!(c.id_opcion in inicial)) inicial[c.id_opcion] = c.valor;
           });
           setSeleccion(inicial);
         }
@@ -100,9 +101,13 @@ export default function ProductoPage() {
 
   function buscarVariante(sel: Record<number, string>) {
     return variantes.find((v: Variante) => {
-      const caracts = v.caracteristicas || [];
-      if (caracts.length !== Object.keys(sel).length) return false;
-      return caracts.every((c: Caracteristica) => sel[c.id_opcion] === c.valor);
+      // Valores de la variante agrupados por opción (normalmente uno solo por opción)
+      const porOpcion = new Map<number, string[]>();
+      (v.caracteristicas || []).forEach((c: Caracteristica) => {
+        porOpcion.set(c.id_opcion, [...(porOpcion.get(c.id_opcion) || []), c.valor]);
+      });
+      if (porOpcion.size !== Object.keys(sel).length) return false;
+      return [...porOpcion].every(([id_opcion, valores]) => valores.includes(sel[id_opcion]));
     });
   }
 

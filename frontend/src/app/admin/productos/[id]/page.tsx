@@ -188,17 +188,30 @@ export default function AdminProductoDetallePage() {
     setEditandoVar(v);
     setPrecioVar(String(v.precio_venta));
     setStockVar(String(v.stock_disponible));
-    setCaractsSeleccionadas(v.caracteristicas?.map((c: any) => c.id_caracteristica) || []);
+    // Una sola característica por opción: si la variante guardada tiene más de una de la misma opción, se conserva la primera
+    const vistas = new Set<number>();
+    setCaractsSeleccionadas(
+      (v.caracteristicas || [])
+        .filter((c: any) => {
+          if (vistas.has(c.id_opcion)) return false;
+          vistas.add(c.id_opcion);
+          return true;
+        })
+        .map((c: any) => c.id_caracteristica),
+    );
     setErrorVar('');
     setMostrarFormVar(true);
   }
 
-  function toggleCaracteristica(id_caracteristica: number) {
-    setCaractsSeleccionadas((prev) =>
-      prev.includes(id_caracteristica)
-        ? prev.filter((c) => c !== id_caracteristica)
-        : [...prev, id_caracteristica]
-    );
+  // Una sola característica por opción: elegir otra de la misma opción reemplaza a la anterior,
+  // y volver a tocar la elegida la quita.
+  function toggleCaracteristica(id_opcion: number, id_caracteristica: number) {
+    const delaOpcion = (caractsPorOpcion[id_opcion] || []).map((c: any) => c.id_caracteristica);
+    setCaractsSeleccionadas((prev) => {
+      const yaEstaba = prev.includes(id_caracteristica);
+      const sinLaOpcion = prev.filter((c) => !delaOpcion.includes(c));
+      return yaEstaba ? sinLaOpcion : [...sinLaOpcion, id_caracteristica];
+    });
   }
 
   async function handleGuardarVariante() {
@@ -412,7 +425,7 @@ export default function AdminProductoDetallePage() {
                         <button
                           key={c.id_caracteristica}
                           type="button"
-                          onClick={() => toggleCaracteristica(c.id_caracteristica)}
+                          onClick={() => toggleCaracteristica(op.id_opcion, c.id_caracteristica)}
                           className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
                             seleccionada
                               ? 'bg-cocoa-taupe text-white border-cocoa-taupe'
