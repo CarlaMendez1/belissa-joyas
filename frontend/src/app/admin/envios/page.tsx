@@ -14,7 +14,12 @@ import {
 
 type Config = { clave: string; valor: string; descripcion?: string };
 
-const CLAVES_ENVIO = ['envio_precio_base', 'envio_gratis_desde', 'retiro_local_activo', 'retiro_local_direccion'];
+const CLAVES_ENVIO = ['envio_precio_base', 'envio_gratis_desde', 'retiro_local_activo',
+  'retiro_local_direccion',
+  'retiro_local_dias',
+  'retiro_local_hora_desde',
+  'retiro_local_hora_hasta',
+];
 
 const TITULOS: Record<string, { titulo: string; ayuda: string }> = {
   envio_precio_base: {
@@ -30,8 +35,20 @@ const TITULOS: Record<string, { titulo: string; ayuda: string }> = {
     ayuda: 'Si está activo, el cliente puede elegir retirar sin costo.',
   },
   retiro_local_direccion: {
-    titulo: 'Dirección y horarios del local',
+    titulo: 'Dirección del local',
     ayuda: 'Es lo que ve el cliente al elegir retiro en local.',
+  },
+  retiro_local_dias: {
+    titulo: 'Días de retiro',
+    ayuda: 'Por ejemplo: Lunes a viernes.',
+  },
+  retiro_local_hora_desde: {
+    titulo: 'Retiro desde (hora)',
+    ayuda: 'Hora de apertura para retirar pedidos.',
+  },
+  retiro_local_hora_hasta: {
+    titulo: 'Retiro hasta (hora)',
+    ayuda: 'Hora de cierre. Tiene que ser posterior a la apertura.',
   },
 };
 
@@ -77,6 +94,18 @@ export default function AdminEnviosPage() {
     if (!valor) {
       setErrorConfig('El valor no puede estar vacío');
       return;
+    }
+    if (clave === 'retiro_local_hora_desde' || clave === 'retiro_local_hora_hasta') {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)) {
+        setErrorConfig('Ingresá una hora válida');
+        return;
+      }
+      const desde = clave === 'retiro_local_hora_desde' ? valor : (editadas.retiro_local_hora_desde ?? '');
+      const hasta = clave === 'retiro_local_hora_hasta' ? valor : (editadas.retiro_local_hora_hasta ?? '');
+      if (desde && hasta && desde >= hasta) {
+        setErrorConfig('La hora de apertura debe ser anterior a la de cierre');
+        return;
+      }
     }
     if ((clave === 'envio_precio_base' || clave === 'envio_gratis_desde') && !(Number(valor) >= 0)) {
       setErrorConfig('Ingresá un monto válido (0 o más)');
@@ -170,10 +199,11 @@ export default function AdminEnviosPage() {
                   </label>
                 ) : (
                   <Input
+                    type={clave.startsWith('retiro_local_hora_') ? 'time' : 'text'}
                     value={editadas[clave] ?? ''}
                     maxLength={255}
                     onChange={(e) => setEditadas((c) => ({ ...c, [clave]: e.target.value }))}
-                    className={clave === 'retiro_local_direccion' ? 'w-72' : 'w-32 text-right'}
+                    className={clave === 'retiro_local_direccion' || clave === 'retiro_local_dias' ? 'w-72' : 'w-32 text-right'}
                   />
                 )}
 

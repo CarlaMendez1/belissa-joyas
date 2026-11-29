@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Configuracion } from './configuracion.entity.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { esHoraValida } from '../common/horario-retiro.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 
 export const CLAVE_STOCK_MINIMO = 'stock_minimo';
@@ -42,6 +43,16 @@ export class ConfiguracionService {
         throw new BadRequestException(`El stock mínimo debe ser un número entero entre 0 y ${MAX_STOCK_MINIMO}`);
       }
       valor = String(n);
+    }
+    if (clave === 'retiro_local_hora_desde' || clave === 'retiro_local_hora_hasta') {
+      if (!esHoraValida(String(valor))) throw new BadRequestException('La hora debe tener formato HH:MM (por ejemplo 10:00)');
+      valor = String(valor).trim();
+      const otraClave = clave === 'retiro_local_hora_desde' ? 'retiro_local_hora_hasta' : 'retiro_local_hora_desde';
+      const otra = await this.repo.findOneBy({ clave: otraClave });
+      if (otra && esHoraValida(otra.valor)) {
+        const [desde, hasta] = clave === 'retiro_local_hora_desde' ? [valor, otra.valor] : [otra.valor, valor];
+        if (desde >= hasta) throw new BadRequestException('La hora de apertura debe ser anterior a la de cierre');
+      }
     }
     const valorAnterior = config.valor;
     config.valor = valor;
