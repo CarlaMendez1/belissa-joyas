@@ -12,7 +12,7 @@ describe('VarianteService', () => {
 
   // QueryBuilder encadenable que termina en getRawMany
   const qb: any = {};
-  ['select', 'from', 'innerJoin', 'where'].forEach((m) => (qb[m] = jest.fn().mockReturnValue(qb)));
+  ['select', 'addSelect', 'from', 'innerJoin', 'where'].forEach((m) => (qb[m] = jest.fn().mockReturnValue(qb)));
   qb.getRawMany = jest.fn();
 
   const mockRepo = {
@@ -56,7 +56,7 @@ describe('VarianteService', () => {
 
   describe('create()', () => {
     it('crea la variante con SKU VAR-<timestamp>, características y audita', async () => {
-      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 10 }, { id_caracteristica: 11 }]);
+      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 10, id_opcion: 1 }, { id_caracteristica: 11, id_opcion: 2 }]);
       mockCaracRepo.findBy.mockResolvedValue([talle14, oro]);
       mockRepo.save.mockImplementation(async (v) => ({ id_variante: 5, ...v }));
 
@@ -90,12 +90,23 @@ describe('VarianteService', () => {
     });
 
     it('rechaza características de opciones no habilitadas para la categoría', async () => {
-      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 10 }]);
+      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 10, id_opcion: 1 }]);
       await expect(
         service.create({ id_producto: 1, precio_venta: 100, caracteristicas: [10, 99] } as any, 3),
       ).rejects.toThrow(BadRequestException);
       expect(mockRepo.save).not.toHaveBeenCalled();
       expect(mockAuditoria.registrar).not.toHaveBeenCalled();
+    });
+
+    it('rechaza dos características de la misma opción en una variante', async () => {
+      qb.getRawMany.mockResolvedValue([
+        { id_caracteristica: 10, id_opcion: 1 },
+        { id_caracteristica: 12, id_opcion: 1 },
+      ]);
+      await expect(
+        service.create({ id_producto: 1, precio_venta: 100, caracteristicas: [10, 12] } as any, 3),
+      ).rejects.toThrow('Una variante solo puede tener una característica por opción');
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
 
     it('el mensaje de error indica las características inválidas', async () => {
@@ -184,7 +195,7 @@ describe('VarianteService', () => {
 
     it('reemplaza características validadas', async () => {
       mockRepo.findOneBy.mockResolvedValue(base());
-      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 11 }]);
+      qb.getRawMany.mockResolvedValue([{ id_caracteristica: 11, id_opcion: 2 }]);
       mockCaracRepo.findBy.mockResolvedValue([oro]);
       mockRepo.save.mockImplementation(async (v) => v);
 

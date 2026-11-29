@@ -33,6 +33,7 @@ export class VarianteService {
     const resultado = await this.repo.manager
       .createQueryBuilder()
       .select('caracteristica.id_caracteristica', 'id_caracteristica')
+      .addSelect('caracteristica.id_opcion', 'id_opcion')
       .from('caracteristica', 'caracteristica')
       .innerJoin('opcion', 'opcion', 'opcion.id_opcion = caracteristica.id_opcion')
       .innerJoin('categoria_opcion', 'co', 'co.id_opcion = opcion.id_opcion')
@@ -52,6 +53,17 @@ export class VarianteService {
       throw new BadRequestException(
         `Las características [${invalidas.join(', ')}] no corresponden a opciones habilitadas para la categoría de este producto`,
       );
+    }
+
+    // Una variante tiene una sola característica por opción (ej.: un solo material y una sola medida)
+    const porOpcion = new Map<number, Set<number>>();
+    for (const r of resultado) {
+      const op = Number(r.id_opcion);
+      if (!porOpcion.has(op)) porOpcion.set(op, new Set());
+      porOpcion.get(op)!.add(Number(r.id_caracteristica));
+    }
+    if ([...porOpcion.values()].some((ids) => ids.size > 1)) {
+      throw new BadRequestException('Una variante solo puede tener una característica por opción');
     }
   }
 
