@@ -110,7 +110,7 @@ export default function AdminPedidosPage() {
 
   async function cambiarEstado(
     id: number,
-    dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string },
+    dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string; motivo?: string },
   ) {
     if (!token) throw new Error('Sesión no válida');
     await cambiarEstadoPedido(token, id, dto);
@@ -244,14 +244,16 @@ function DetallePedido({
   onCambiar,
 }: {
   pedido: PedidoDetalle;
-  onCambiar: (dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string }) => Promise<void>;
+  onCambiar: (dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string; motivo?: string }) => Promise<void>;
 }) {
   const [transportista, setTransportista] = useState(pedido.transportista ?? '');
   const [seguimiento, setSeguimiento] = useState(pedido.numero_seguimiento ?? '');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [motivo, setMotivo] = useState('');
 
-  async function ejecutar(dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string }) {
+  async function ejecutar(dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string; motivo?: string }) {
     setEnviando(true);
     setError('');
     try {
@@ -417,6 +419,49 @@ function DetallePedido({
             </Button>
           )}
         </div>
+
+        {(pedido.estado_envio === 'despachado' || pedido.estado_envio === 'retiro_listo') && (
+          <div className="pt-2 border-t border-stone-200 space-y-2">
+            {!corrigiendo ? (
+              <button
+                type="button"
+                onClick={() => setCorrigiendo(true)}
+                className="text-xs text-stone-500 underline hover:text-stone-700"
+              >
+                Me equivoqué: volver a "pendiente de despacho"
+              </button>
+            ) : (
+              <>
+                <Input
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  maxLength={200}
+                  placeholder="Motivo de la corrección (obligatorio)"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    disabled={enviando || !motivo.trim()}
+                    onClick={() => ejecutar({ estado_envio: 'pendiente_despacho', motivo: motivo.trim() })}
+                    className="bg-stone-700 hover:bg-stone-800 text-white rounded-full"
+                  >
+                    Confirmar corrección
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={enviando}
+                    onClick={() => { setCorrigiendo(false); setMotivo(''); }}
+                    className="rounded-full"
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+                <p className="text-xs text-stone-400">
+                  No se avisa a la clienta. Queda registrado en auditoría. Un pedido entregado ya no se puede corregir.
+                </p>
+              </>
+            )}
+          </div>
+        )}
 
         {pedido.estado_envio === 'pendiente_despacho' && (
           <p className="text-xs text-stone-400">Al despachar, el cliente recibe un mail con el seguimiento.</p>

@@ -13,4 +13,8 @@ export class CambiarEstadoEnvioDto {
 
   @IsOptional() @IsString() @MaxLength(80)
   numero_seguimiento?: string;
+
+  // Obligatorio al corregir un estado (volver un paso atrás); se valida en el servicio
+  @IsOptional() @IsString() @MaxLength(200)
+  motivo?: string;
 }

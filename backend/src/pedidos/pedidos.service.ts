@@ -26,6 +26,12 @@ const TRANSICIONES: Record<'domicilio' | 'retiro', Record<string, string[]>> = {
   },
 };
 
+// Correcciones: se puede volver un paso atrás hasta que el pedido se entrega (entregado es final)
+const RETROCESOS: Record<'domicilio' | 'retiro', Record<string, string[]>> = {
+  domicilio: { despachado: ['pendiente_despacho'] },
+  retiro: { retiro_listo: ['pendiente_despacho'] },
+};
+
 const MENSAJES_BD = {
   ck_venta_estado_envio: 'Estado de envío inválido',
 };
@@ -219,7 +225,13 @@ export class PedidosService {
     // Con el pedido ya despachado se puede corregir el transportista o el seguimiento
     const corrigeSeguimiento = mismoEstado && actual === 'despachado';
 
-    if (!mismoEstado && !TRANSICIONES[tipo][actual]?.includes(nuevo)) {
+    const esRetroceso = !mismoEstado && !!RETROCESOS[tipo][actual]?.includes(nuevo);
+    const motivo = dto.motivo !== undefined ? normalizarTexto(dto.motivo) : undefined;
+    if (esRetroceso && !motivo) {
+      throw new BadRequestException('Indicá el motivo de la corrección');
+    }
+
+    if (!mismoEstado && !esRetroceso && !TRANSICIONES[tipo][actual]?.includes(nuevo)) {
       throw new BadRequestException(
         `No se puede pasar un pedido de ${tipo === 'retiro' ? 'retiro' : 'envío'} de "${actual}" a "${nuevo}"`,
       );
@@ -238,6 +250,7 @@ export class PedidosService {
     if (seguimiento !== undefined) cambios.numero_seguimiento = seguimiento || null;
     if (!mismoEstado && (nuevo === 'despachado' || nuevo === 'retiro_listo')) cambios.fecha_despacho = new Date();
     if (!mismoEstado && nuevo === 'entregado') cambios.fecha_entrega = new Date();
+    if (esRetroceso) cambios.fecha_despacho = null;
 
     try {
       await this.ventaRepo.update(id_venta, cambios);
@@ -257,7 +270,9 @@ export class PedidosService {
         entidad: 'Venta',
         id_entidad: id_venta,
         datos_anteriores: tomar(antes, claves),
-        datos_nuevos: tomar(despues, claves),
+        datos_nuevos: esRetroceso
+          ? { ...tomar(despues, claves), motivo_correccion: motivo }
+          : tomar(despues, claves),
       });
     }
 

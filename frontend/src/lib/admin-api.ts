@@ -440,7 +440,7 @@ export async function getPedido(token: string, id: number): Promise<PedidoDetall
 export async function cambiarEstadoPedido(
   token: string,
   id: number,
-  dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string },
+  dto: { estado_envio: EstadoEnvio; transportista?: string; numero_seguimiento?: string; motivo?: string },
 ): Promise<Pedido> {
   const res = await fetch(`${API}/pedidos/${id}/estado`, {
     method: 'PATCH',
