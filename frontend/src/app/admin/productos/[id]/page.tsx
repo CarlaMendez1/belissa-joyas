@@ -208,6 +208,10 @@ export default function AdminProductoDetallePage() {
       setErrorVar('El precio debe ser mayor a 0');
       return;
     }
+    if (!Number.isInteger(stock) || stock < 0) {
+      setErrorVar('El stock debe ser un número entero, de 0 en adelante');
+      return;
+    }
     setGuardandoVar(true);
     setErrorVar('');
     try {
@@ -393,7 +397,7 @@ export default function AdminProductoDetallePage() {
               </div>
               <div>
                 <label className="text-sm text-stone-600 mb-1 block">Stock</label>
-                <Input type="number" value={stockVar} onChange={(e) => setStockVar(e.target.value)} placeholder="10" />
+                <Input type="number" min={0} step={1} value={stockVar} onChange={(e) => setStockVar(e.target.value)} placeholder="10" />
               </div>
             </div>
 
