@@ -126,6 +126,48 @@ describe('PedidosService', () => {
     await expect(service.cambiarEstado(7, { estado_envio: 'entregado' }, 1)).rejects.toThrow(BadRequestException);
   });
 
+  it('permite corregir un pedido despachado volviéndolo a pendiente, con motivo, auditoría y sin mail', async () => {
+    const antes = ventaBase({ estado_envio: 'despachado', transportista: 'OCA' });
+    const despues = ventaBase({ estado_envio: 'pendiente_despacho', transportista: 'OCA' });
+    montar(antes, despues);
+
+    const r = await service.cambiarEstado(7, { estado_envio: 'pendiente_despacho', motivo: 'Lo marqué por error' }, 1);
+
+    expect(ventaRepo.update).toHaveBeenCalledWith(7, expect.objectContaining({ estado_envio: 'pendiente_despacho', fecha_despacho: null }));
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ datos_nuevos: expect.objectContaining({ motivo_correccion: 'Lo marqué por error' }) }),
+    );
+    expect(email.enviar).not.toHaveBeenCalled();
+    expect(r.estado_envio).toBe('pendiente_despacho');
+  });
+
+  it('permite corregir un retiro listo volviéndolo a pendiente', async () => {
+    montar(
+      ventaBase({ tipo_entrega: 'retiro', estado_envio: 'retiro_listo' }),
+      ventaBase({ tipo_entrega: 'retiro', estado_envio: 'pendiente_despacho' }),
+    );
+    const r = await service.cambiarEstado(7, { estado_envio: 'pendiente_despacho', motivo: 'Faltó empacar' }, 1);
+    expect(r.estado_envio).toBe('pendiente_despacho');
+  });
+
+  it('exige motivo para corregir un estado', async () => {
+    montar(ventaBase({ estado_envio: 'despachado', transportista: 'OCA' }));
+    await expect(service.cambiarEstado(7, { estado_envio: 'pendiente_despacho' }, 1)).rejects.toThrow(BadRequestException);
+    await expect(service.cambiarEstado(7, { estado_envio: 'pendiente_despacho', motivo: '   ' }, 1)).rejects.toThrow(BadRequestException);
+    expect(ventaRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('un pedido entregado no se puede modificar ni retroceder', async () => {
+    montar(ventaBase({ estado_envio: 'entregado' }));
+    await expect(
+      service.cambiarEstado(7, { estado_envio: 'despachado', motivo: 'error' }, 1),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.cambiarEstado(7, { estado_envio: 'pendiente_despacho', motivo: 'error' }, 1),
+    ).rejects.toThrow(BadRequestException);
+    expect(ventaRepo.update).not.toHaveBeenCalled();
+  });
+
   it('si el mail falla, el cambio de estado igual se guarda', async () => {
     const despues = ventaBase({ estado_envio: 'despachado', transportista: 'OCA' });
     montar(ventaBase(), despues);

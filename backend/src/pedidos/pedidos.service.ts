@@ -9,6 +9,7 @@ import { EmailService } from '../email/email.service.js';
 import { armarCorreoHtml } from '../email/plantilla-email.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
 import { normalizarTexto, traducirErrorBD } from '../common/db-errors.js';
+import { armarTextoRetiro } from '../common/horario-retiro.js';
 import { tomar } from '../common/auditoria-utils.js';
 import { CambiarEstadoEnvioDto, ESTADOS_ENVIO } from './dto/cambiar-estado-envio.dto.js';
 
@@ -24,6 +25,12 @@ const TRANSICIONES: Record<'domicilio' | 'retiro', Record<string, string[]>> = {
     retiro_listo: ['entregado'],
     entregado: [],
   },
+};
+
+// Correcciones: se puede volver un paso atrás hasta que el pedido se entrega (entregado es final)
+const RETROCESOS: Record<'domicilio' | 'retiro', Record<string, string[]>> = {
+  domicilio: { despachado: ['pendiente_despacho'] },
+  retiro: { retiro_listo: ['pendiente_despacho'] },
 };
 
 const MENSAJES_BD = {
@@ -219,7 +226,13 @@ export class PedidosService {
     // Con el pedido ya despachado se puede corregir el transportista o el seguimiento
     const corrigeSeguimiento = mismoEstado && actual === 'despachado';
 
-    if (!mismoEstado && !TRANSICIONES[tipo][actual]?.includes(nuevo)) {
+    const esRetroceso = !mismoEstado && !!RETROCESOS[tipo][actual]?.includes(nuevo);
+    const motivo = dto.motivo !== undefined ? normalizarTexto(dto.motivo) : undefined;
+    if (esRetroceso && !motivo) {
+      throw new BadRequestException('Indicá el motivo de la corrección');
+    }
+
+    if (!mismoEstado && !esRetroceso && !TRANSICIONES[tipo][actual]?.includes(nuevo)) {
       throw new BadRequestException(
         `No se puede pasar un pedido de ${tipo === 'retiro' ? 'retiro' : 'envío'} de "${actual}" a "${nuevo}"`,
       );
@@ -238,6 +251,7 @@ export class PedidosService {
     if (seguimiento !== undefined) cambios.numero_seguimiento = seguimiento || null;
     if (!mismoEstado && (nuevo === 'despachado' || nuevo === 'retiro_listo')) cambios.fecha_despacho = new Date();
     if (!mismoEstado && nuevo === 'entregado') cambios.fecha_entrega = new Date();
+    if (esRetroceso) cambios.fecha_despacho = null;
 
     try {
       await this.ventaRepo.update(id_venta, cambios);
@@ -257,7 +271,9 @@ export class PedidosService {
         entidad: 'Venta',
         id_entidad: id_venta,
         datos_anteriores: tomar(antes, claves),
-        datos_nuevos: tomar(despues, claves),
+        datos_nuevos: esRetroceso
+          ? { ...tomar(despues, claves), motivo_correccion: motivo }
+          : tomar(despues, claves),
       });
     }
 
@@ -305,12 +321,20 @@ export class PedidosService {
     }
 
     if (venta.estado_envio === 'retiro_listo') {
-      let direccion = '';
-      try {
-        direccion = await this.configuracionService.findByClave('retiro_local_direccion');
-      } catch (e) {
-        if (!(e instanceof NotFoundException)) throw e;
-      }
+      const leer = async (clave: string) => {
+        try {
+          return await this.configuracionService.findByClave(clave);
+        } catch (e) {
+          if (e instanceof NotFoundException) return '';
+          throw e;
+        }
+      };
+      const direccion = armarTextoRetiro(
+        await leer('retiro_local_direccion'),
+        await leer('retiro_local_dias'),
+        await leer('retiro_local_hora_desde'),
+        await leer('retiro_local_hora_hasta'),
+      );
       const lineas = [
         `Hola ${nombre}!`,
         '',

@@ -11,6 +11,7 @@ import { ConfiguracionService } from '../configuracion/configuracion.service.js'
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 import { normalizarTexto, traducirErrorBD } from '../common/db-errors.js';
+import { armarTextoRetiro } from '../common/horario-retiro.js';
 import { tomar } from '../common/auditoria-utils.js';
 
 const MENSAJES_BD = {
@@ -57,11 +58,16 @@ export class EnviosService {
   }
 
   async opcionesEntrega() {
-    const [retiroActivo, retiroDireccion, gratisDesde] = await Promise.all([
+    const [retiroActivo, direccion, gratisDesde, dias, desde, hasta] = await Promise.all([
       this.config('retiro_local_activo', 'false'),
       this.config('retiro_local_direccion', ''),
       this.config('envio_gratis_desde', '0'),
+      this.config('retiro_local_dias', ''),
+      this.config('retiro_local_hora_desde', ''),
+      this.config('retiro_local_hora_hasta', ''),
     ]);
+    // El horario se carga con campos de hora y se muestra junto a la dirección
+    const retiroDireccion = armarTextoRetiro(direccion, dias, desde, hasta);
     return {
       retiro_local_activo: retiroActivo.trim().toLowerCase() === 'true',
       retiro_local_direccion: retiroDireccion,

@@ -67,6 +67,30 @@ describe('ConfiguracionService', () => {
       });
     });
 
+    it('rechaza una hora de retiro con formato inválido', async () => {
+      mockRepo.findOneBy.mockResolvedValue({ clave: 'retiro_local_hora_desde', valor: '10:00' });
+      await expect(service.actualizar('retiro_local_hora_desde', '25:00', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.actualizar('retiro_local_hora_desde', 'diez', 1)).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rechaza una apertura posterior o igual al cierre', async () => {
+      mockRepo.findOneBy
+        .mockResolvedValueOnce({ clave: 'retiro_local_hora_desde', valor: '10:00' })
+        .mockResolvedValueOnce({ clave: 'retiro_local_hora_hasta', valor: '18:00' });
+      await expect(service.actualizar('retiro_local_hora_desde', '18:00', 1)).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('guarda una hora de retiro válida', async () => {
+      mockRepo.findOneBy
+        .mockResolvedValueOnce({ clave: 'retiro_local_hora_desde', valor: '10:00' })
+        .mockResolvedValueOnce({ clave: 'retiro_local_hora_hasta', valor: '18:00' });
+      mockRepo.save.mockImplementation(async (c) => c);
+      const res = await service.actualizar('retiro_local_hora_desde', '09:30', 1);
+      expect(res.valor).toBe('09:30');
+    });
+
     it('lanza NotFoundException y no audita si la clave no existe', async () => {
       mockRepo.findOneBy.mockResolvedValue(null);
       await expect(service.actualizar('inexistente', '1', 1)).rejects.toThrow(NotFoundException);
