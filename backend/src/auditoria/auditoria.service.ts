@@ -15,6 +15,25 @@ export interface FiltrosAuditoria {
 
 const LIMITE_MAXIMO = 100;
 
+// Deja un valor en una forma comparable: null, undefined y '' son lo mismo ("sin valor"),
+// los números y su texto también ("100" y 100) y las fechas se comparan por instante.
+function comparable(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+// ¿Cambió algún campo entre lo anterior y lo nuevo? Si el usuario tocó algo y lo dejó igual,
+// no hay nada para auditar.
+export function huboCambios(anteriores: unknown, nuevos: unknown): boolean {
+  const esObjeto = (x: unknown): x is Record<string, unknown> =>
+    typeof x === 'object' && x !== null && !Array.isArray(x);
+  if (!esObjeto(anteriores) || !esObjeto(nuevos)) return true;
+  const claves = new Set([...Object.keys(anteriores), ...Object.keys(nuevos)]);
+  return [...claves].some((k) => comparable(anteriores[k]) !== comparable(nuevos[k]));
+}
+
 @Injectable()
 export class AuditoriaService {
   constructor(
@@ -30,6 +49,15 @@ export class AuditoriaService {
     datos_anteriores?: any;
     datos_nuevos?: any;
   }) {
+    // Una edición que dejó todo igual no se registra
+    if (
+      datos.accion === AccionAuditoria.EDITAR &&
+      datos.datos_anteriores !== undefined &&
+      datos.datos_nuevos !== undefined &&
+      !huboCambios(datos.datos_anteriores, datos.datos_nuevos)
+    ) {
+      return null;
+    }
     return this.repo.save(datos as any);
   }
 
