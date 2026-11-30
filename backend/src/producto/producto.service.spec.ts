@@ -53,6 +53,18 @@ describe('ProductoService', () => {
       expect(res[1]).toMatchObject({ precio_desde: 27500, varios_precios: false });
     });
 
+    it('marca sin_stock cuando ninguna variante activa tiene unidades', async () => {
+      mockRepo.find.mockResolvedValue([{ id_producto: 1 }, { id_producto: 2 }, { id_producto: 3 }]);
+      mockRepo.manager.query.mockResolvedValue([
+        { id_producto: 1, precio_desde: '100', precios_distintos: '1', stock_total: '0' },
+        { id_producto: 2, precio_desde: '100', precios_distintos: '1', stock_total: '3' },
+      ]);
+      const res = await service.findAll();
+      expect(res[0].sin_stock).toBe(true);
+      expect(res[1].sin_stock).toBe(false);
+      expect(res[2].sin_stock).toBe(true); // sin variantes activas
+    });
+
     it('marca precio_desde null si el producto no tiene variantes activas', async () => {
       mockRepo.find.mockResolvedValue([anillo]);
       mockRepo.manager.query.mockResolvedValue([]);
