@@ -334,9 +334,6 @@ export default function HomePage({
                     <DescripcionExpandible texto={product.description} />
                     {/* Precio y botón siempre abajo: las tarjetas de una fila quedan del mismo alto */}
                     <div className="mt-auto pt-2">
-                    {product.sinStock && (
-                      <p className="mb-1 text-sm font-medium text-red-600">Sin stock por el momento</p>
-                    )}
                     {product.precioDesde != null && (
                       <p className="font-sans text-lg font-semibold text-espresso-brown">
                         {product.variosPrecios && <span className="mr-1 text-sm font-normal text-stone-400">Desde</span>}

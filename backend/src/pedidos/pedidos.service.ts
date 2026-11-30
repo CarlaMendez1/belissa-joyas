@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Venta, EstadoCompra } from '../venta/venta.entity.js';
 import { DetalleVenta } from '../venta/detalle-venta.entity.js';
+import { ItemCarrito } from '../item-carrito/item-carrito.entity.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 import { EmailService } from '../email/email.service.js';
@@ -54,6 +55,7 @@ export class PedidosService {
     private readonly auditoriaService: AuditoriaService,
     private readonly emailService: EmailService,
     private readonly configuracionService: ConfiguracionService,
+    @InjectRepository(ItemCarrito) private readonly itemRepo?: Repository<ItemCarrito>,
   ) {}
 
   private resumen(v: Venta) {
@@ -114,9 +116,14 @@ export class PedidosService {
   // ------------------------------------------------------------------
   // Vista del cliente: solo sus propios pedidos
   // ------------------------------------------------------------------
-  private resumenCliente(v: Venta, items: DetalleVenta[]) {
+  private resumenCliente(v: Venta, items: DetalleVenta[], precioLista: Map<number, number> = new Map()) {
     const productos = Number(v.precio_total);
     const envio = Number(v.costo_envio ?? 0);
+    // El pedido guarda los precios ya con descuento; el de lista sale del carrito asociado
+    const listaDe = (d: DetalleVenta) => precioLista.get(d.id_variante) ?? Number(d.precio_unitario);
+    const subtotalLista = items.reduce((acc, d) => acc + listaDe(d) * d.cantidad, 0);
+    const descuento = Math.round((subtotalLista - productos) * 100) / 100;
+    const hayDescuento = descuento > 0.005;
     return {
       id_venta: v.id_venta,
       fecha_compra: v.fecha_compra,
@@ -124,6 +131,10 @@ export class PedidosService {
       tipo_entrega: v.tipo_entrega,
       estado_envio: v.estado_envio,
       subtotal_productos: productos,
+      // Descuento del nivel VIP que tenía la clienta al comprar (0 si no tenía)
+      subtotal_lista: hayDescuento ? subtotalLista : productos,
+      descuento_vip: hayDescuento ? descuento : 0,
+      descuento_vip_porcentaje: hayDescuento && subtotalLista > 0 ? Math.round((descuento / subtotalLista) * 100) : 0,
       costo_envio: envio,
       total: productos + envio,
       destino:
@@ -140,8 +151,8 @@ export class PedidosService {
         id_detalle: d.id_detalle,
         producto: d.variante?.producto?.nombre ?? d.sku_snapshot,
         cantidad: d.cantidad,
-        precio_unitario: Number(d.precio_unitario),
-        subtotal: Number(d.precio_unitario) * d.cantidad,
+        precio_unitario: hayDescuento ? listaDe(d) : Number(d.precio_unitario),
+        subtotal: (hayDescuento ? listaDe(d) : Number(d.precio_unitario)) * d.cantidad,
       })),
     };
   }
@@ -161,12 +172,16 @@ export class PedidosService {
       order: { id_detalle: 'ASC' },
     });
 
-    return ventas.map((v) =>
-      this.resumenCliente(
-        v,
-        detalles.filter((d) => d.id_venta === v.id_venta),
-      ),
-    );
+    const idsCarrito = ventas.map((v) => v.id_carrito).filter((c): c is number => c != null);
+    const itemsCarrito =
+      this.itemRepo && idsCarrito.length > 0 ? await this.itemRepo.find({ where: { id_carrito: In(idsCarrito) } }) : [];
+
+    return ventas.map((v) => {
+      const lista = new Map(
+        itemsCarrito.filter((i) => i.id_carrito === v.id_carrito).map((i) => [i.id_variante, Number(i.precio_unitario)]),
+      );
+      return this.resumenCliente(v, detalles.filter((d) => d.id_venta === v.id_venta), lista);
+    });
   }
 
   private async buscarVenta(id_venta: number): Promise<Venta> {

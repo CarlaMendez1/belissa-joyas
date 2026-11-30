@@ -178,6 +178,9 @@ export type MiPedido = {
   tipo_entrega: 'domicilio' | 'retiro' | null;
   estado_envio: EstadoEnvioPedido | null;
   subtotal_productos: number;
+  subtotal_lista: number;
+  descuento_vip: number;
+  descuento_vip_porcentaje: number;
   costo_envio: number;
   total: number;
   destino: string | null;
