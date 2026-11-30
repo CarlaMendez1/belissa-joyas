@@ -184,8 +184,14 @@ export default function MisPedidosPage() {
                         <div className="border-t border-stone-200 mt-2 pt-2 text-sm text-stone-600 flex flex-col gap-0.5">
                           <div className="flex justify-between">
                             <span>Productos</span>
-                            <span>{dinero(p.subtotal_productos)}</span>
+                            <span>{dinero(p.descuento_vip > 0 ? p.subtotal_lista : p.subtotal_productos)}</span>
                           </div>
+                          {p.descuento_vip > 0 && (
+                            <div className="flex justify-between text-dusty-rose">
+                              <span>Descuento VIP ({p.descuento_vip_porcentaje}%)</span>
+                              <span>-{dinero(p.descuento_vip)}</span>
+                            </div>
+                          )}
                           {p.tipo_entrega && (
                             <div className="flex justify-between">
                               <span>Envío</span>

@@ -243,6 +243,35 @@ describe('PedidosService - vista del cliente', () => {
     expect(r[0]).not.toHaveProperty('cliente');
   });
 
+  it('muestra el descuento VIP del pedido comparando con los precios de lista del carrito', async () => {
+    const ventaRepo = {
+      find: jest.fn().mockResolvedValue([
+        { id_venta: 7, id_usuario: 5, id_carrito: 70, estado_compra: EstadoCompra.CONFIRMADA, tipo_entrega: 'retiro', estado_envio: 'pendiente_despacho', precio_total: '9000', costo_envio: '0' },
+        { id_venta: 8, id_usuario: 5, id_carrito: 80, estado_compra: EstadoCompra.CONFIRMADA, tipo_entrega: 'retiro', estado_envio: 'pendiente_despacho', precio_total: '5000', costo_envio: '0' },
+      ]),
+    };
+    const detalleRepo = {
+      find: jest.fn().mockResolvedValue([
+        { id_detalle: 1, id_venta: 7, id_variante: 1, cantidad: 1, precio_unitario: '9000', sku_snapshot: 'A', variante: null },
+        { id_detalle: 2, id_venta: 8, id_variante: 2, cantidad: 1, precio_unitario: '5000', sku_snapshot: 'B', variante: null },
+      ]),
+    };
+    const itemRepo = {
+      find: jest.fn().mockResolvedValue([
+        { id_carrito: 70, id_variante: 1, precio_unitario: '10000' },
+        { id_carrito: 80, id_variante: 2, precio_unitario: '5000' },
+      ]),
+    };
+    const service = new PedidosService(ventaRepo as any, detalleRepo as any, {} as any, {} as any, {} as any, itemRepo as any);
+
+    const r = await service.listarDeUsuario(5);
+
+    expect(r[0]).toMatchObject({ subtotal_lista: 10000, descuento_vip: 1000, descuento_vip_porcentaje: 10, total: 9000 });
+    expect(r[0].items[0]).toMatchObject({ precio_unitario: 10000, subtotal: 10000 });
+    // sin descuento: todo en cero
+    expect(r[1]).toMatchObject({ subtotal_lista: 5000, descuento_vip: 0, descuento_vip_porcentaje: 0 });
+  });
+
   it('sin compras devuelve lista vacía y no consulta detalles', async () => {
     const ventaRepo = { find: jest.fn().mockResolvedValue([]) };
     const detalleRepo = { find: jest.fn() };
