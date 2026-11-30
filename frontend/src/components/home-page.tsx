@@ -309,11 +309,6 @@ export default function HomePage({
                 <Card className="flex h-full flex-col overflow-hidden rounded-xl border-stone-200 bg-white p-0 transition-all hover:-translate-y-1 hover:border-dusty-rose hover:shadow-xl cursor-pointer">
                 <div className="relative aspect-square bg-blush-oat/30">
   <BotonFavorito idProducto={Number(product.id)} className="absolute right-3 top-3 z-10" />
-  {product.sinStock && (
-    <span className="absolute left-3 top-3 z-10 rounded-full bg-espresso-brown/85 px-3 py-1 text-xs font-medium text-white">
-      Sin stock
-    </span>
-  )}
   {product.imagenes?.[0] ? (
     <Image
       src={product.imagenes[0]}
