@@ -57,6 +57,7 @@ export default function Page() {
     imagenes: p.imagenes || [],
     precioDesde: p.precio_desde ?? null,
     variosPrecios: Boolean(p.varios_precios),
+    sinStock: Boolean(p.sin_stock),
   });
 
   const prods = productos

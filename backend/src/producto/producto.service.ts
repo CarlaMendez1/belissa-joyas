@@ -24,11 +24,12 @@ export class ProductoService {
   // para mostrarlo en el catálogo ("Desde $X" si las variantes tienen precios distintos).
   async findAll() {
     const productos = await this.repo.find({ where: { estado: EstadoProducto.ACTIVO } });
-    const precios: { id_producto: number; precio_desde: string; precios_distintos: string }[] =
+    const precios: { id_producto: number; precio_desde: string; precios_distintos: string; stock_total?: string }[] =
     await this.repo.manager.query(
       `SELECT id_producto,
                 MIN(precio_venta) AS precio_desde,
-                COUNT(DISTINCT precio_venta) AS precios_distintos
+                COUNT(DISTINCT precio_venta) AS precios_distintos,
+                COALESCE(SUM(GREATEST(stock_disponible, 0)), 0) AS stock_total
            FROM variante
           WHERE estado = 'activa'
           GROUP BY id_producto`,
@@ -40,6 +41,8 @@ export class ProductoService {
         ...p,
         precio_desde: fila ? Number(fila.precio_desde) : null,
         varios_precios: fila ? Number(fila.precios_distintos) > 1 : false,
+        // Sin stock = ninguna variante activa con unidades disponibles
+        sin_stock: !fila || Number(fila.stock_total ?? 0) <= 0,
       };
     });
   }
