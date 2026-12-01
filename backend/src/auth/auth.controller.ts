@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { RegistroDto } from './dto/registro.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { OlvidePasswordDto, RestablecerPasswordDto } from './dto/recuperar-password.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -16,6 +17,16 @@ export class AuthController {
   @Post('login')
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('olvide-password')
+  olvidePassword(@Body() dto: OlvidePasswordDto) {
+    return this.authService.solicitarRecuperacion(dto.email);
+  }
+
+  @Post('restablecer-password')
+  restablecerPassword(@Body() dto: RestablecerPasswordDto) {
+    return this.authService.restablecerPassword(dto.token, dto.password);
   }
 
   @Post('google')
