@@ -89,8 +89,8 @@ export class CarritoService {
       if (libre < dto.cantidad) {
         throw new BadRequestException(
           libre > 0
-            ? `Stock insuficiente: solo quedan ${libre} unidades disponibles`
-            : 'Stock insuficiente: sin unidades disponibles por el momento',
+            ? `Solo ${libre === 1 ? 'hay 1 unidad disponible' : `hay ${libre} unidades disponibles`} de este producto por el momento.`
+            : 'No hay unidades disponibles de este producto por el momento. Probá de nuevo en unos minutos.',
         );
       }
 

@@ -38,7 +38,12 @@ export function CarritoProvider({ children }: { children: React.ReactNode }) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ id_variante, cantidad }),
     });
-    if (!res.ok) throw new Error('ERROR_SERVIDOR');
+    if (!res.ok) {
+      // Si el servidor explica el motivo (por ejemplo, stock reservado), se le muestra a la clienta
+      const cuerpo = await res.json().catch(() => null);
+      const motivo = Array.isArray(cuerpo?.message) ? cuerpo.message[0] : cuerpo?.message;
+      throw new Error(res.status === 400 && typeof motivo === 'string' ? motivo : 'ERROR_SERVIDOR');
+    }
     const data = await res.json();
     setCarrito(data);
     setAbierto(true);

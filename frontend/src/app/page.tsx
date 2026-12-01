@@ -20,6 +20,23 @@ export default function Page() {
     getCarrusel().then((c) => setCarrusel(Array.isArray(c) ? c : [])).catch(() => {});
   }, []);
 
+  // El stock libre cambia cuando otras clientas reservan o liberan unidades: se actualiza
+  // el catálogo cada tanto y al volver a la pestaña.
+  useEffect(() => {
+    const refrescar = () => {
+      if (document.visibilityState !== 'visible') return;
+      getProductos()
+        .then((p) => Array.isArray(p) && setProductos(p))
+        .catch(() => {});
+    };
+    const cada = setInterval(refrescar, 20000);
+    document.addEventListener('visibilitychange', refrescar);
+    return () => {
+      clearInterval(cada);
+      document.removeEventListener('visibilitychange', refrescar);
+    };
+  }, []);
+
   function handleSelectCategoria(id: string | null) {
     if (id === categoriaSeleccionada) return;
     setCategoriaSeleccionada(id);
