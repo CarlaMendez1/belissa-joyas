@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Carrito } from '../carrito/carrito.entity.js';
+import {
+  CLAVE_RESERVA_MAX_UNIDADES,
+  CLAVE_RESERVA_MINUTOS,
+  RESERVA_MINUTOS_POR_DEFECTO,
+} from './reserva-stock.constantes.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
 
-export const CLAVE_RESERVA_MINUTOS = 'tiempo_reserva_stock_minutos';
-export const CLAVE_RESERVA_MAX_UNIDADES = 'reserva_max_unidades_por_producto';
-export const RESERVA_MINUTOS_POR_DEFECTO = 30;
 // Sin tope por defecto: la clienta puede reservar lo que haya libre. Si se carga un valor, limita por variante.
 
 // Unidades reservadas por variante: las de carritos que todavía no se compraron

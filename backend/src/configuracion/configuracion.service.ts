@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Configuracion } from './configuracion.entity.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { CLAVE_RESERVA_MINUTOS, CLAVE_RESERVA_MAX_UNIDADES } from '../reserva-stock/reserva-stock.constantes.js';
 import { esHoraValida } from '../common/horario-retiro.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 
@@ -41,6 +42,20 @@ export class ConfiguracionService {
       const n = Number(valor);
       if (String(valor).trim() === '' || !Number.isInteger(n) || n < 0 || n > MAX_STOCK_MINIMO) {
         throw new BadRequestException(`El stock mínimo debe ser un número entero entre 0 y ${MAX_STOCK_MINIMO}`);
+      }
+      valor = String(n);
+    }
+    if (clave === CLAVE_RESERVA_MINUTOS) {
+      const n = Number(valor);
+      if (String(valor).trim() === '' || !Number.isInteger(n) || n < 1 || n > 1440) {
+        throw new BadRequestException('El tiempo de reserva debe ser de 1 a 1440 minutos');
+      }
+      valor = String(n);
+    }
+    if (clave === CLAVE_RESERVA_MAX_UNIDADES) {
+      const n = Number(valor);
+      if (String(valor).trim() === '' || !Number.isInteger(n) || n < 0 || n > 999) {
+        throw new BadRequestException('El tope debe ser un número entero entre 0 y 999 (0 = sin tope)');
       }
       valor = String(n);
     }
