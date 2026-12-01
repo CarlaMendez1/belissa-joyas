@@ -1,3 +1,4 @@
+import { SQL_RESERVADO_POR_VARIANTE } from '../reserva-stock/reserva-stock.service.js';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -26,13 +27,15 @@ export class ProductoService {
     const productos = await this.repo.find({ where: { estado: EstadoProducto.ACTIVO } });
     const precios: { id_producto: number; precio_desde: string; precios_distintos: string; stock_total?: string }[] =
     await this.repo.manager.query(
-      `SELECT id_producto,
-                MIN(precio_venta) AS precio_desde,
-                COUNT(DISTINCT precio_venta) AS precios_distintos,
-                COALESCE(SUM(GREATEST(stock_disponible, 0)), 0) AS stock_total
-           FROM variante
-          WHERE estado = 'activa'
-          GROUP BY id_producto`,
+      `SELECT v.id_producto,
+                MIN(v.precio_venta) AS precio_desde,
+                COUNT(DISTINCT v.precio_venta) AS precios_distintos,
+                -- stock libre: el real menos lo que hay reservado en carritos
+                COALESCE(SUM(GREATEST(v.stock_disponible - COALESCE(r.reservado, 0), 0)), 0) AS stock_total
+           FROM variante v
+           LEFT JOIN (${SQL_RESERVADO_POR_VARIANTE}) r ON r.id_variante = v.id_variante
+          WHERE v.estado = 'activa'
+          GROUP BY v.id_producto`,
       );
     const porProducto = new Map(precios.map((f) => [Number(f.id_producto), f]));
     return productos.map((p) => {

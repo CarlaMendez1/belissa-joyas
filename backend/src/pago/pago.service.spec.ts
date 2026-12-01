@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ReservaStockService } from '../reserva-stock/reserva-stock.service';
 import { PagoService } from './pago.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -37,6 +38,7 @@ describe('PagoService', () => {
     findOne: jest.fn(),
     find: jest.fn(),
     update: jest.fn(),
+    query: jest.fn().mockResolvedValue([{ stock_disponible: 100 }]),
     createQueryBuilder: jest.fn().mockReturnValue({
       update: jest.fn().mockReturnThis(),
       set: jest.fn().mockReturnThis(),
@@ -52,6 +54,10 @@ describe('PagoService', () => {
   // 3. Mocks de Repositorios
   const mockCarritoRepo = { findOne: jest.fn() };
   const mockItemRepo = { find: jest.fn() };
+  const mockReservaStock = {
+    reservadoPorOtros: jest.fn().mockResolvedValue(new Map()),
+    renovar: jest.fn().mockResolvedValue(undefined),
+  };
   const mockVarianteRepo = {};
   const mockVentaRepo = {
     findOne: jest.fn(),
@@ -99,6 +105,7 @@ describe('PagoService', () => {
         { provide: getRepositoryToken(Venta), useValue: mockVentaRepo },
         { provide: getRepositoryToken(DetalleVenta), useValue: mockDetalleRepo },
         { provide: getRepositoryToken(Pago), useValue: mockPagoRepo },
+        { provide: ReservaStockService, useValue: mockReservaStock },
         { provide: ClienteVipService, useValue: mockClienteVipService },
         {
           provide: EnviosService,
@@ -138,7 +145,7 @@ describe('PagoService', () => {
     it('debe aplicar descuento VIP, guardar la venta y retornar la URL de pago', async () => {
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockItemRepo.find.mockResolvedValue([
-        { id_variante: 10, cantidad: 2, precio_unitario: '100', variante: { codigo_sku: 'SKU1' } },
+        { id_variante: 10, cantidad: 2, precio_unitario: '100', variante: { codigo_sku: 'SKU1', stock_disponible: 10 } },
       ]);
       mockClienteVipService.obtenerPorUsuario.mockResolvedValue({
         nivel: { porcentaje_descuento: 10 },
@@ -148,8 +155,35 @@ describe('PagoService', () => {
       const resultado = await service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any);
 
       expect(mockVentaRepo.save).toHaveBeenCalledWith(expect.objectContaining({ precio_total: 180 }));
+      // la reserva vuelve a empezar mientras se paga
+      expect(mockReservaStock.renovar).toHaveBeenCalledWith(1);
       expect(mockDetalleRepo.save).toHaveBeenCalledTimes(1);
       expect(resultado).toEqual({ init_point: 'https://mp.com/pay', id_venta: 99 });
+    });
+  });
+
+  describe('reserva de stock al pagar', () => {
+    it('rechaza el pago si otra clienta reservó las unidades y ya no alcanza', async () => {
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockItemRepo.find.mockResolvedValue([
+        { id_variante: 10, cantidad: 3, precio_unitario: '100', variante: { codigo_sku: 'SKU1', stock_disponible: 4, producto: { nombre: 'Anillo' } } },
+      ]);
+      // 4 en stock, pero otra clienta tiene 2 reservadas: libres 2 < 3
+      mockReservaStock.reservadoPorOtros.mockResolvedValueOnce(new Map([[10, 2]]));
+
+      await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(/Ya no queda stock suficiente de Anillo/);
+      expect(mockVentaRepo.save).not.toHaveBeenCalled();
+      expect(mockReservaStock.renovar).not.toHaveBeenCalled();
+    });
+
+    it('avisa que no queda stock cuando todo está reservado por otras clientas', async () => {
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockItemRepo.find.mockResolvedValue([
+        { id_variante: 10, cantidad: 1, precio_unitario: '100', variante: { codigo_sku: 'SKU1', stock_disponible: 2, producto: { nombre: 'Anillo' } } },
+      ]);
+      mockReservaStock.reservadoPorOtros.mockResolvedValueOnce(new Map([[10, 2]]));
+
+      await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(/Ya no queda stock de Anillo/);
     });
   });
 

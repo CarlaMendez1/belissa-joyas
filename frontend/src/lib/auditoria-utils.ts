@@ -21,6 +21,8 @@ const NOMBRES_CLAVE: Record<string, string> = {
   retiro_local_hora_desde: 'Hora de apertura (retiro)',
   retiro_local_hora_hasta: 'Hora de cierre (retiro)',
   tiempo_abandono_carrito_minutos: 'Tiempo para considerar un carrito abandonado',
+  tiempo_reserva_stock_minutos: 'Tiempo de reserva de stock',
+  reserva_max_unidades_por_producto: 'Tope de unidades reservables por producto',
 };
 
 // Si la clave no está en la lista, se muestra sin guiones bajos y con mayúscula inicial

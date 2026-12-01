@@ -1,3 +1,4 @@
+import { ReservaStockModule } from '../reserva-stock/reserva-stock.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Carrito } from '../carrito/carrito.entity.js';
@@ -17,6 +18,7 @@ import { NotificacionModule } from '../notificacion/notificacion.module.js';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Carrito, ItemCarrito, Variante, Venta, DetalleVenta, Pago]),
+    ReservaStockModule,
     ClienteVipModule,
     AuditoriaModule,
     EnviosModule,

@@ -17,6 +17,8 @@ interface Variante {
   id_variante: number;
   precio_venta: number | string;
   stock_disponible: number;
+  // Unidades que otras clientas tienen reservadas en sus carritos
+  stock_reservado?: number;
   caracteristicas?: Caracteristica[];
   imagenes?: string[];
 }
@@ -74,7 +76,15 @@ export default function ProductoPage() {
    const enCarrito: number | undefined = (carrito?.items ?? []).find(
     (i: { id_variante: number; cantidad: number }) => i.id_variante === varianteSeleccionada?.id_variante,
   )?.cantidad;
-  const stockDisponible = varianteSeleccionada?.stock_disponible ?? 0;
+  // Stock libre: el real menos lo que reservaron otras clientas. Lo que está en mi
+  // propio carrito ya figura como reservado, así que se suma de vuelta mientras la reserva siga vigente.
+  const miReservaVigente = !!carrito?.reservado_hasta && new Date(carrito.reservado_hasta).getTime() > Date.now();
+  const stockDisponible = Math.max(
+    0,
+    (varianteSeleccionada?.stock_disponible ?? 0) -
+      (varianteSeleccionada?.stock_reservado ?? 0) +
+      (miReservaVigente ? (enCarrito ?? 0) : 0),
+  );
   const sinStock = !!varianteSeleccionada && stockDisponible <= 0;
   // Nunca se muestra más cantidad que el stock disponible
   const cantidad = Math.max(1, Math.min(cantidadElegida ?? enCarrito ?? 1, stockDisponible || 1));

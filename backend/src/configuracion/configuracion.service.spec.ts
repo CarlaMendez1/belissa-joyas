@@ -91,6 +91,17 @@ describe('ConfiguracionService', () => {
       expect(res.valor).toBe('09:30');
     });
 
+    it('valida el tiempo de reserva y el tope de unidades (0 = sin tope)', async () => {
+      mockRepo.findOneBy.mockResolvedValue({ clave: 'x', valor: '30' });
+      mockRepo.save.mockImplementation(async (c) => c);
+      await expect(service.actualizar('tiempo_reserva_stock_minutos', '0', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.actualizar('tiempo_reserva_stock_minutos', '2000', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.actualizar('reserva_max_unidades_por_producto', '-1', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.actualizar('reserva_max_unidades_por_producto', '2.5', 1)).rejects.toThrow(BadRequestException);
+      expect((await service.actualizar('tiempo_reserva_stock_minutos', '45', 1)).valor).toBe('45');
+      expect((await service.actualizar('reserva_max_unidades_por_producto', '0', 1)).valor).toBe('0');
+    });
+
     it('lanza NotFoundException y no audita si la clave no existe', async () => {
       mockRepo.findOneBy.mockResolvedValue(null);
       await expect(service.actualizar('inexistente', '1', 1)).rejects.toThrow(NotFoundException);

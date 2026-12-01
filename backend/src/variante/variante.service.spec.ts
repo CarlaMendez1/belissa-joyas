@@ -20,7 +20,7 @@ describe('VarianteService', () => {
     findOneBy: jest.fn(),
     save: jest.fn(),
     update: jest.fn(),
-    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb) },
+    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb), query: jest.fn().mockResolvedValue([]) },
   };
   const mockCaracRepo = { findBy: jest.fn() };
   const mockAuditoria = { registrar: jest.fn() };
@@ -51,6 +51,14 @@ describe('VarianteService', () => {
         relations: { caracteristicas: true },
       });
       expect(res).toHaveLength(1);
+      expect(res[0].stock_reservado).toBe(0);
+    });
+
+    it('informa cuánto stock reservan otras clientas en sus carritos', async () => {
+      mockRepo.find.mockResolvedValue([{ id_variante: 1 }, { id_variante: 2 }]);
+      mockRepo.manager.query.mockResolvedValue([{ id_variante: 2, reservado: 3 }]);
+      const res = await service.findByProducto(1);
+      expect(res.map((v) => v.stock_reservado)).toEqual([0, 3]);
     });
   });
 

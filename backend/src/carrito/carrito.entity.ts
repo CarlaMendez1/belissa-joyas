@@ -26,6 +26,11 @@ export class Carrito {
   @Column({ default: 60 })
   tiempo_abandono: number;
 
+  // Hasta cuándo están reservadas las unidades del carrito. Es independiente del
+  // abandono: solo la escribe el servicio del carrito al operar con él.
+  @Column({ type: 'timestamp', nullable: true })
+  reservado_hasta: Date | null;
+
   @ManyToOne(() => Usuario)
   @JoinColumn({ name: 'id_usuario' })
   usuario: Usuario;

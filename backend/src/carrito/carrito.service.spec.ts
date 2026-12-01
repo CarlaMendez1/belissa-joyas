@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Carrito, EstadoCarrito } from './carrito.entity';
 import { ItemCarrito } from '../item-carrito/item-carrito.entity';
 import { Variante } from '../variante/variante.entity';
+import { ReservaStockService } from '../reserva-stock/reserva-stock.service';
 import { ClienteVipService } from '../cliente-vip/cliente-vip.service';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
@@ -23,10 +24,22 @@ describe('CarritoService', () => {
     findOne: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
+    count: jest.fn().mockResolvedValue(1),
   };
 
   const mockVarianteRepo = {
     findOneBy: jest.fn(),
+  };
+
+  // La reserva: conBloqueo ejecuta el callback con un manager que usa el mismo repo de items
+  const fakeManager = { getRepository: () => mockItemRepo };
+  const mockReserva = {
+    maxUnidades: jest.fn(),
+    reservadoPorOtros: jest.fn(),
+    renovar: jest.fn(),
+    liberar: jest.fn(),
+    conBloqueo: jest.fn(),
+    stockReal: 10,
   };
 
   const mockClienteVipService = {
@@ -41,11 +54,17 @@ describe('CarritoService', () => {
         { provide: getRepositoryToken(ItemCarrito), useValue: mockItemRepo },
         { provide: getRepositoryToken(Variante), useValue: mockVarianteRepo },
         { provide: ClienteVipService, useValue: mockClienteVipService },
+        { provide: ReservaStockService, useValue: mockReserva },
       ],
     }).compile();
 
     service = module.get<CarritoService>(CarritoService);
     jest.clearAllMocks();
+    mockReserva.stockReal = 10;
+    mockReserva.maxUnidades.mockResolvedValue(5);
+    mockReserva.reservadoPorOtros.mockResolvedValue(new Map());
+    mockReserva.conBloqueo.mockImplementation(async (_id: number, fn: any) => fn(fakeManager, mockReserva.stockReal));
+    mockItemRepo.count.mockResolvedValue(1);
   });
 
   describe('obtenerCarrito() y lógica de recuperación', () => {
@@ -103,8 +122,53 @@ describe('CarritoService', () => {
 
     it('debe lanzar BadRequestException si no hay stock suficiente', async () => {
       mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 2 });
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockReserva.stockReal = 2;
       // Intentamos agregar 5, pero hay 2
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 5 })).rejects.toThrow(BadRequestException);
+      expect(mockItemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('descuenta lo que otras clientas tienen reservado del stock libre', async () => {
+      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 5, precio_venta: 500 });
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockReserva.stockReal = 5;
+      // Hay 5 en stock pero otra clienta reservó 4: queda 1 libre
+      mockReserva.reservadoPorOtros.mockResolvedValue(new Map([[99, 4]]));
+
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 2 })).rejects.toThrow(/solo quedan 1 unidades/);
+      expect(mockItemRepo.save).not.toHaveBeenCalled();
+      expect(mockReserva.renovar).not.toHaveBeenCalled();
+    });
+
+    it('avisa que no hay unidades cuando todo el stock está reservado', async () => {
+      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 3, precio_venta: 500 });
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockReserva.stockReal = 3;
+      mockReserva.reservadoPorOtros.mockResolvedValue(new Map([[99, 3]]));
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(/sin unidades disponibles/);
+    });
+
+    it('sin tope configurado, permite pedir cualquier cantidad mientras haya stock libre', async () => {
+      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockReserva.maxUnidades.mockResolvedValue(null);
+      mockReserva.stockReal = 50;
+      mockItemRepo.findOne.mockResolvedValue(null);
+      mockItemRepo.find.mockResolvedValue([]);
+      mockCarritoRepo.findOneBy.mockResolvedValue({ id_carrito: 1, precio_subtotal: 0 });
+      mockClienteVipService.obtenerPorUsuario.mockResolvedValue(null);
+
+      await service.agregarItem(1, { id_variante: 99, cantidad: 12 });
+      expect(mockItemRepo.save).toHaveBeenCalledWith(expect.objectContaining({ cantidad: 12 }));
+      expect(mockReserva.renovar).toHaveBeenCalled();
+    });
+
+    it('si hay un tope configurado, lo respeta', async () => {
+      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
+      mockReserva.maxUnidades.mockResolvedValue(5);
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 6 })).rejects.toThrow(/hasta 5 unidades/);
+      expect(mockReserva.conBloqueo).not.toHaveBeenCalled();
     });
 
     it('debe agregar un item nuevo y recalcular el subtotal', async () => {
@@ -130,6 +194,8 @@ describe('CarritoService', () => {
       });
       expect(mockCarritoRepo.update).toHaveBeenCalledWith(1, { precio_subtotal: 1000 });
       expect(resultado.total_con_descuento).toBe(1000); // 2 * 500 sin VIP
+      // la reserva empieza (o se renueva) al modificar el carrito
+      expect(mockReserva.renovar).toHaveBeenCalledWith(1, fakeManager);
     });
   });
 

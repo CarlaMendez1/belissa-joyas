@@ -17,6 +17,7 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 import { EmailService } from '../email/email.service.js';
 import { armarCorreoHtml } from '../email/plantilla-email.js';
 import { NotificacionService } from '../notificacion/notificacion.service.js';
+import { ReservaStockService } from '../reserva-stock/reserva-stock.service.js';
 import { TipoNotificacion, EstadoNotificacion } from '../notificacion/notificacion.entity.js';
 
 @Injectable()
@@ -37,6 +38,7 @@ export class PagoService {
     private readonly enviosService: EnviosService,
     private readonly emailService: EmailService,
     private readonly notificacionService: NotificacionService,
+    private readonly reservaStock: ReservaStockService,
   ) {
     this.client = new MercadoPagoConfig({
       accessToken: this.configService.get<string>('MP_ACCESS_TOKEN')!,
@@ -57,6 +59,24 @@ export class PagoService {
       relations: { variante: { producto: true } },
     });
     if (items.length === 0) throw new BadRequestException('El carrito está vacío');
+
+    // Antes de cobrar se vuelve a verificar que quede stock libre: el real menos lo
+    // que reservaron otras clientas. Así se avisa acá y no después de pagar.
+    const reservadoPorOtros = await this.reservaStock.reservadoPorOtros(
+      items.map((i) => i.id_variante),
+      carrito.id_carrito,
+    );
+    for (const item of items) {
+      const libre = Number(item.variante?.stock_disponible ?? 0) - (reservadoPorOtros.get(item.id_variante) ?? 0);
+      if (libre < item.cantidad) {
+        const nombre = item.variante?.producto?.nombre ?? item.variante?.codigo_sku ?? 'un producto';
+        throw new BadRequestException(
+          libre > 0
+            ? `Ya no queda stock suficiente de ${nombre} (disponibles: ${libre}). Ajustá la cantidad en tu carrito.`
+            : `Ya no queda stock de ${nombre}. Sacalo de tu carrito para continuar.`,
+        );
+      }
+    }
 
     const clienteVip = await this.clienteVipService.obtenerPorUsuario(id_usuario);
     const porcentajeDescuento = clienteVip ? Number(clienteVip.nivel.porcentaje_descuento) : 0;
@@ -108,6 +128,9 @@ export class PagoService {
   async crearPreferencia(id_usuario: number, dto: CrearPreferenciaDto) {
     const { carrito, itemsConDescuento, precioTotalConDescuento, direccion, envio } =
       await this.prepararCheckout(id_usuario, dto);
+
+    // El tiempo de reserva vuelve a empezar mientras la clienta completa el pago
+    await this.reservaStock.renovar(carrito.id_carrito);
 
     const venta = await this.ventaRepo.save({
       id_usuario,
@@ -440,10 +463,22 @@ export class PagoService {
       }));
 
       for (const detalle of detalles) {
+        // El pago ya está aprobado, así que la venta se confirma igual. Pero el stock
+        // nunca baja de 0: si faltaba, se deja registrado para resolverlo a mano.
+        const [fila] = await manager.query(
+          `SELECT stock_disponible FROM variante WHERE id_variante = $1 FOR UPDATE`,
+          [detalle.id_variante],
+        );
+        if (Number(fila?.stock_disponible ?? 0) < detalle.cantidad) {
+          this.logger.warn(
+            `[WEBHOOK] STOCK INSUFICIENTE en la venta ${id_venta}: variante ${detalle.id_variante} ` +
+              `(quedaban ${fila?.stock_disponible ?? 0}, se vendieron ${detalle.cantidad}). Requiere atención manual.`,
+          );
+        }
         await manager
           .createQueryBuilder()
           .update(Variante)
-          .set({ stock_disponible: () => `stock_disponible - ${detalle.cantidad}` })
+          .set({ stock_disponible: () => `GREATEST(stock_disponible - ${detalle.cantidad}, 0)` })
           .where('id_variante = :id_variante', { id_variante: detalle.id_variante })
           .execute();
       }

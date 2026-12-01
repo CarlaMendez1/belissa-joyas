@@ -7,15 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 // Claves que representan un tiempo en minutos, y por eso se editan como horas + minutos
-const CLAVES_TIEMPO = ['tiempo_abandono_carrito_minutos'];
+const CLAVES_TIEMPO = ['tiempo_abandono_carrito_minutos', 'tiempo_reserva_stock_minutos'];
 // Claves que son una cantidad entera de unidades (0 o más)
-const CLAVES_UNIDADES = ['stock_minimo'];
+const CLAVES_UNIDADES = ['stock_minimo', 'reserva_max_unidades_por_producto'];
 // Estas claves se editan desde la pantalla de Envíos, no desde acá
 const CLAVES_DE_ENVIOS = ['envio_precio_base', 'envio_gratis_desde', 'retiro_local_activo', 'retiro_local_direccion', 'retiro_local_dias', 'retiro_local_hora_desde', 'retiro_local_hora_hasta'];
 
 const NOMBRES_AMIGABLES: Record<string, string> = {
   tiempo_abandono_carrito_minutos: 'Tiempo de inactividad para considerar un carrito abandonado',
   stock_minimo: 'Stock mínimo para avisar de stock crítico',
+  tiempo_reserva_stock_minutos: 'Tiempo que se reserva el stock de un carrito',
+  reserva_max_unidades_por_producto: 'Tope de unidades reservables por producto (0 = sin tope)',
 };
 
 function nombreAmigable(clave: string) {
@@ -115,6 +117,7 @@ export default function AdminConfiguracionPage() {
       if (m === 0) return `${h} h`;
       return `${h} h ${m} min`;
     }
+    if (config.clave === 'reserva_max_unidades_por_producto' && Number(config.valor) === 0) return 'Sin tope';
     if (CLAVES_UNIDADES.includes(config.clave)) {
       return `${config.valor} ${Number(config.valor) === 1 ? 'unidad' : 'unidades'}`;
     }
