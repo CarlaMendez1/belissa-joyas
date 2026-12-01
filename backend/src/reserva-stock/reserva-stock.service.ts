@@ -7,7 +7,7 @@ import { ConfiguracionService } from '../configuracion/configuracion.service.js'
 export const CLAVE_RESERVA_MINUTOS = 'tiempo_reserva_stock_minutos';
 export const CLAVE_RESERVA_MAX_UNIDADES = 'reserva_max_unidades_por_producto';
 export const RESERVA_MINUTOS_POR_DEFECTO = 30;
-export const RESERVA_MAX_UNIDADES_POR_DEFECTO = 5;
+// Sin tope por defecto: la clienta puede reservar lo que haya libre. Si se carga un valor, limita por variante.
 
 // Unidades reservadas por variante: las de carritos que todavía no se compraron
 // y cuya reserva sigue vigente. Es independiente del estado "abandonado" del carrito.
@@ -32,12 +32,10 @@ export class ReservaStockService {
     return n >= 1 ? Math.floor(n) : RESERVA_MINUTOS_POR_DEFECTO;
   }
 
-  async maxUnidades(): Promise<number> {
-    const n = await this.configuracionService.obtenerNumero(
-      CLAVE_RESERVA_MAX_UNIDADES,
-      RESERVA_MAX_UNIDADES_POR_DEFECTO,
-    );
-    return n >= 1 ? Math.floor(n) : RESERVA_MAX_UNIDADES_POR_DEFECTO;
+  /** Tope de unidades por variante, o null si no hay tope (lo normal). */
+  async maxUnidades(): Promise<number | null> {
+    const n = await this.configuracionService.obtenerNumero(CLAVE_RESERVA_MAX_UNIDADES, 0);
+    return n >= 1 ? Math.floor(n) : null;
   }
 
   /** Unidades reservadas por OTROS carritos para las variantes pedidas. */

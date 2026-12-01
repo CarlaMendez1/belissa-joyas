@@ -73,7 +73,7 @@ export class CarritoService {
     if (!variante) throw new NotFoundException('Variante no encontrada');
 
     const maximo = await this.reservaStock.maxUnidades();
-    if (dto.cantidad > maximo) {
+    if (maximo !== null && dto.cantidad > maximo) {
       throw new BadRequestException(`Podés reservar hasta ${maximo} unidades de cada producto`);
     }
 

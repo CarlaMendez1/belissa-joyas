@@ -149,7 +149,22 @@ describe('CarritoService', () => {
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(/sin unidades disponibles/);
     });
 
-    it('respeta el tope de unidades por producto', async () => {
+    it('sin tope configurado, permite pedir cualquier cantidad mientras haya stock libre', async () => {
+      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockReserva.maxUnidades.mockResolvedValue(null);
+      mockReserva.stockReal = 50;
+      mockItemRepo.findOne.mockResolvedValue(null);
+      mockItemRepo.find.mockResolvedValue([]);
+      mockCarritoRepo.findOneBy.mockResolvedValue({ id_carrito: 1, precio_subtotal: 0 });
+      mockClienteVipService.obtenerPorUsuario.mockResolvedValue(null);
+
+      await service.agregarItem(1, { id_variante: 99, cantidad: 12 });
+      expect(mockItemRepo.save).toHaveBeenCalledWith(expect.objectContaining({ cantidad: 12 }));
+      expect(mockReserva.renovar).toHaveBeenCalled();
+    });
+
+    it('si hay un tope configurado, lo respeta', async () => {
       mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
       mockReserva.maxUnidades.mockResolvedValue(5);
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 6 })).rejects.toThrow(/hasta 5 unidades/);

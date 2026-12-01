@@ -12,10 +12,13 @@ describe('ReservaStockService', () => {
     service = new ReservaStockService(carritoRepo, config);
   });
 
-  it('usa 30 minutos y 5 unidades por defecto y respeta lo configurado', async () => {
+  it('usa 30 minutos y sin tope de unidades por defecto, y respeta lo configurado', async () => {
     config.obtenerNumero.mockImplementation(async (_c: string, def: number) => def);
     expect(await service.minutos()).toBe(30);
-    expect(await service.maxUnidades()).toBe(5);
+    expect(await service.maxUnidades()).toBeNull();
+
+    config.obtenerNumero.mockResolvedValueOnce(8);
+    expect(await service.maxUnidades()).toBe(8);
 
     config.obtenerNumero.mockResolvedValue(45);
     expect(await service.minutos()).toBe(45);
