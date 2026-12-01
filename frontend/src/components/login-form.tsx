@@ -101,7 +101,7 @@ async function handleGoogleSignIn() {
             <div className="flex items-center justify-between">
               <Label htmlFor="password">Contraseña</Label>
               <a
-                href="#"
+                href="/olvide-password"
                 className="text-sm text-muted-foreground transition-colors hover:text-primary"
               >
                 ¿Olvidaste tu contraseña?
