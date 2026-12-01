@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { getProducto, getVariantesPorProducto, getOpciones } from '@/lib/api';
@@ -54,6 +54,30 @@ export default function ProductoPage() {
   const [mensaje, setMensaje] = useState('');
   const [requiereLogin, setRequiereLogin] = useState(false);
   const [imagenSeleccionada, setImagenSeleccionada] = useState(0);
+  // El stock libre cambia cuando otras clientas reservan o liberan: se vuelve a pedir
+  // cada tanto y al volver a la pestaña, conservando la variante elegida.
+  const refrescarVariantes = useCallback(async () => {
+    if (!id) return;
+    const data = await getVariantesPorProducto(Number(id));
+    if (!Array.isArray(data)) return;
+    setVariantes(data);
+    setVarianteSeleccionada((prev) => (prev ? (data.find((v: Variante) => v.id_variante === prev.id_variante) ?? prev) : prev));
+  }, [id]);
+
+  useEffect(() => {
+    const cada = setInterval(() => {
+      if (document.visibilityState === 'visible') refrescarVariantes().catch(() => {});
+    }, 15000);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') refrescarVariantes().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      clearInterval(cada);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [refrescarVariantes]);
+
   useEffect(() => {
     if (id) {
       getProducto(Number(id)).then(setProducto);
@@ -86,6 +110,10 @@ export default function ProductoPage() {
       (miReservaVigente ? (enCarrito ?? 0) : 0),
   );
   const sinStock = !!varianteSeleccionada && stockDisponible <= 0;
+  const otrasReservan = Math.max(
+    0,
+    (varianteSeleccionada?.stock_reservado ?? 0) - (miReservaVigente ? (enCarrito ?? 0) : 0),
+  );
   // Nunca se muestra más cantidad que el stock disponible
   const cantidad = Math.max(1, Math.min(cantidadElegida ?? enCarrito ?? 1, stockDisponible || 1));
   const sinCambios = enCarrito !== undefined && cantidad === enCarrito;
@@ -150,6 +178,11 @@ export default function ProductoPage() {
       if (err instanceof Error && err.message === 'NO_AUTENTICADO') {
         setMensaje('Iniciá sesión para agregar productos al carrito.');
         setRequiereLogin(true);
+      } else if (err instanceof Error && err.message && err.message !== 'ERROR_SERVIDOR') {
+        // Motivo que informa el servidor, por ejemplo unidades reservadas por otras clientas
+        setMensaje(err.message);
+        setCantidadElegida(null);
+        refrescarVariantes().catch(() => {});
       } else {
         setMensaje('Error al agregar el producto. Intentá de nuevo.');
       }
@@ -261,9 +294,15 @@ const imagenes: string[] =
                   </span>
                   <div className="flex items-center gap-2 text-sm text-stone-500">
                     <Package className="w-4 h-4" />
-                    <span>Stock: {varianteSeleccionada.stock_disponible}</span>
+                    <span>Stock: {stockDisponible}</span>
                   </div>
                 </div>
+                {otrasReservan > 0 && (
+                  <p className="mt-2 text-xs text-stone-500">
+                    {otrasReservan === 1 ? 'Hay 1 unidad reservada' : `Hay ${otrasReservan} unidades reservadas`} por otras
+                    clientas. Si no completan la compra, vuelven a estar disponibles.
+                  </p>
+                )}
               </div>
             ) : (
               <p className="text-sm text-stone-500 italic">
