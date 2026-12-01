@@ -1,3 +1,4 @@
+import { SQL_RESERVADO_POR_VARIANTE } from '../reserva-stock/reserva-stock.service.js';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
@@ -17,11 +18,23 @@ export class VarianteService {
     private readonly auditoriaService: AuditoriaService,
   ) {}
 
-  findByProducto(id_producto: number): Promise<Variante[]> {
-    return this.repo.find({
+  // stock_disponible es el real (lo usa el panel); stock_reservado es lo que otras
+  // clientas tienen reservado en sus carritos, para mostrar el stock libre en la tienda.
+  async findByProducto(id_producto: number) {
+    const variantes = await this.repo.find({
       where: { id_producto, estado: EstadoVariante.ACTIVA },
       relations: { caracteristicas: true },
     });
+    if (variantes.length === 0) return [];
+    const filas: { id_variante: number; reservado: number }[] = await this.repo.manager.query(
+      `SELECT r.id_variante, r.reservado
+         FROM (${SQL_RESERVADO_POR_VARIANTE}) r
+         JOIN variante v ON v.id_variante = r.id_variante
+        WHERE v.id_producto = $1`,
+      [id_producto],
+    );
+    const reservado = new Map(filas.map((f) => [Number(f.id_variante), Number(f.reservado)]));
+    return variantes.map((v) => Object.assign(v, { stock_reservado: reservado.get(v.id_variante) ?? 0 }));
   }
 
   private async validarCaracteristicasPorCategoria(

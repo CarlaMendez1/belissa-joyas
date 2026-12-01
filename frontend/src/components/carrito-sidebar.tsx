@@ -338,6 +338,14 @@ export default function CarritoSidebar() {
               </div>
             )}
 
+            {items.length > 0 && carrito?.reservado_hasta && (
+              <p className="text-xs text-center text-stone-500">
+                {new Date(carrito.reservado_hasta).getTime() > Date.now()
+                  ? `Tus productos están reservados hasta las ${new Date(carrito.reservado_hasta).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' })} hs.`
+                  : 'La reserva de tus productos venció: si otra persona los compra, pueden agotarse.'}
+              </p>
+            )}
+
             {calculando && <p className="text-xs text-stone-400 text-center">Calculando...</p>}
             {tipoEntrega === 'domicilio' && !idDireccion && (
               <p className="text-xs text-stone-500 text-center">Elegí o cargá una dirección para ver el total.</p>

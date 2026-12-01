@@ -6,6 +6,7 @@ import { ItemCarrito } from '../item-carrito/item-carrito.entity.js';
 import { Variante } from '../variante/variante.entity.js';
 import { AgregarItemDto } from './dto/agregar-item.dto.js';
 import { ClienteVipService } from '../cliente-vip/cliente-vip.service.js';
+import { ReservaStockService } from '../reserva-stock/reserva-stock.service.js';
 
 @Injectable()
 export class CarritoService {
@@ -17,6 +18,7 @@ export class CarritoService {
     @InjectRepository(Variante)
     private readonly varianteRepo: Repository<Variante>,
     private readonly clienteVipService: ClienteVipService,
+    private readonly reservaStock: ReservaStockService,
   ) {}
 
   private async obtenerOCrearCarritoActivo(id_usuario: number): Promise<Carrito> {
@@ -69,25 +71,47 @@ export class CarritoService {
   async agregarItem(id_usuario: number, dto: AgregarItemDto): Promise<any> {
     const variante = await this.varianteRepo.findOneBy({ id_variante: dto.id_variante });
     if (!variante) throw new NotFoundException('Variante no encontrada');
-    if (variante.stock_disponible < dto.cantidad)
-      throw new BadRequestException('Stock insuficiente');
+
+    const maximo = await this.reservaStock.maxUnidades();
+    if (dto.cantidad > maximo) {
+      throw new BadRequestException(`Podés reservar hasta ${maximo} unidades de cada producto`);
+    }
 
     const carrito = await this.obtenerOCrearCarritoActivo(id_usuario);
 
-    let item = await this.itemRepo.findOne({
-      where: { id_carrito: carrito.id_carrito, id_variante: dto.id_variante },
-    });
-    if (item) {
-      item.cantidad = dto.cantidad;
-      await this.itemRepo.save(item);
-    } else {
-      await this.itemRepo.save({
-        id_carrito:     carrito.id_carrito,
-        id_variante:    dto.id_variante,
-        cantidad:       dto.cantidad,
-        precio_unitario: Number(variante.precio_venta),
+    // Con la variante bloqueada: el stock libre es el real menos lo que reservaron OTRAS clientas
+    await this.reservaStock.conBloqueo(dto.id_variante, async (manager, stockReal) => {
+      const reservadoPorOtros =
+        (await this.reservaStock.reservadoPorOtros([dto.id_variante], carrito.id_carrito, manager)).get(
+          dto.id_variante,
+        ) ?? 0;
+      const libre = stockReal - reservadoPorOtros;
+      if (libre < dto.cantidad) {
+        throw new BadRequestException(
+          libre > 0
+            ? `Stock insuficiente: solo quedan ${libre} unidades disponibles`
+            : 'Stock insuficiente: sin unidades disponibles por el momento',
+        );
+      }
+
+      const items = manager.getRepository(ItemCarrito);
+      const item = await items.findOne({
+        where: { id_carrito: carrito.id_carrito, id_variante: dto.id_variante },
       });
-    }
+      if (item) {
+        item.cantidad = dto.cantidad;
+        await items.save(item);
+      } else {
+        await items.save({
+          id_carrito:     carrito.id_carrito,
+          id_variante:    dto.id_variante,
+          cantidad:       dto.cantidad,
+          precio_unitario: Number(variante.precio_venta),
+        });
+      }
+      // Cada vez que la clienta modifica su carrito, la reserva vuelve a empezar
+      await this.reservaStock.renovar(carrito.id_carrito, manager);
+    });
     return this.recalcularSubtotal(carrito.id_carrito, id_usuario);
   }
 
@@ -100,6 +124,8 @@ export class CarritoService {
       id_carrito: carrito.id_carrito,
       id_variante,
     });
+    const quedan = await this.itemRepo.count({ where: { id_carrito: carrito.id_carrito } });
+    if (quedan === 0) await this.reservaStock.liberar(carrito.id_carrito);
     return this.recalcularSubtotal(carrito.id_carrito, id_usuario);
   }
 
@@ -110,6 +136,7 @@ export class CarritoService {
     if (!carrito) throw new NotFoundException('Carrito no encontrado');
     await this.itemRepo.delete({ id_carrito: carrito.id_carrito });
     await this.carritoRepo.update(carrito.id_carrito, { precio_subtotal: 0 });
+    await this.reservaStock.liberar(carrito.id_carrito);
     return { mensaje: 'Carrito vaciado', id_carrito: carrito.id_carrito };
   }
 
