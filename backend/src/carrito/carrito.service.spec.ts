@@ -136,7 +136,7 @@ describe('CarritoService', () => {
       // Hay 5 en stock pero otra clienta reservó 4: queda 1 libre
       mockReserva.reservadoPorOtros.mockResolvedValue(new Map([[99, 4]]));
 
-      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 2 })).rejects.toThrow(/Solo podés tener 1 unidad de este producto/);
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 2 })).rejects.toThrow(/Solo hay 1 unidad disponible/);
       expect(mockItemRepo.save).not.toHaveBeenCalled();
       expect(mockReserva.renovar).not.toHaveBeenCalled();
     });
@@ -146,7 +146,7 @@ describe('CarritoService', () => {
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockReserva.stockReal = 3;
       mockReserva.reservadoPorOtros.mockResolvedValue(new Map([[99, 3]]));
-      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(/No hay unidades disponibles por ahora/);
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(/No hay unidades disponibles de este producto/);
     });
 
     it('sin tope configurado, permite pedir cualquier cantidad mientras haya stock libre', async () => {

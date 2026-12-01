@@ -89,8 +89,8 @@ export class CarritoService {
       if (libre < dto.cantidad) {
         throw new BadRequestException(
           libre > 0
-            ? `Solo podés tener ${libre === 1 ? '1 unidad' : `${libre} unidades`} de este producto: el resto está reservado por otras clientas por unos minutos.`
-            : 'No hay unidades disponibles por ahora: otras clientas las tienen reservadas por unos minutos. Probá de nuevo más tarde.',
+            ? `Solo ${libre === 1 ? 'hay 1 unidad disponible' : `hay ${libre} unidades disponibles`} de este producto por el momento.`
+            : 'No hay unidades disponibles de este producto por el momento. Probá de nuevo en unos minutos.',
         );
       }
 

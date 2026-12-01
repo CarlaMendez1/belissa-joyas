@@ -110,10 +110,6 @@ export default function ProductoPage() {
       (miReservaVigente ? (enCarrito ?? 0) : 0),
   );
   const sinStock = !!varianteSeleccionada && stockDisponible <= 0;
-  const otrasReservan = Math.max(
-    0,
-    (varianteSeleccionada?.stock_reservado ?? 0) - (miReservaVigente ? (enCarrito ?? 0) : 0),
-  );
   // Nunca se muestra más cantidad que el stock disponible
   const cantidad = Math.max(1, Math.min(cantidadElegida ?? enCarrito ?? 1, stockDisponible || 1));
   const sinCambios = enCarrito !== undefined && cantidad === enCarrito;
@@ -297,12 +293,6 @@ const imagenes: string[] =
                     <span>Stock: {stockDisponible}</span>
                   </div>
                 </div>
-                {otrasReservan > 0 && (
-                  <p className="mt-2 text-xs text-stone-500">
-                    {otrasReservan === 1 ? 'Hay 1 unidad reservada' : `Hay ${otrasReservan} unidades reservadas`} por otras
-                    clientas. Si no completan la compra, vuelven a estar disponibles.
-                  </p>
-                )}
               </div>
             ) : (
               <p className="text-sm text-stone-500 italic">
