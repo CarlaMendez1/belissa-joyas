@@ -1,10 +1,10 @@
-import { Injectable, ConflictException, UnauthorizedException, Logger } from '@nestjs/common';
+import { Injectable, ConflictException, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { UsuarioService } from '../usuario/usuario.service';
 import { RegistroDto } from './dto/registro.dto';
 import { LoginDto } from './dto/login.dto';
-import { RolUsuario } from '../usuario/usuario.entity';
+import { RolUsuario, EstadoUsuario } from '../usuario/usuario.entity';
 import { EmailService } from '../email/email.service';
 import { armarCorreoHtml } from '../email/plantilla-email';
 
@@ -89,6 +89,66 @@ export class AuthService {
     }
 
     return this.generarToken(usuario);
+  }
+
+  /**
+   * Recuperación de contraseña sin tablas nuevas: el enlace lleva un token firmado con
+   * JWT_SECRET + la contraseña actual de la cuenta. Por eso vence a la hora y, apenas se
+   * cambia la contraseña, el mismo enlace deja de servir (un solo uso).
+   */
+  private secretoRecuperacion(usuario: { password_hash?: string | null }) {
+    return `${process.env.JWT_SECRET}.${usuario.password_hash ?? ''}`;
+  }
+
+  // Responde siempre lo mismo para no revelar qué correos están registrados.
+  async solicitarRecuperacion(email: string) {
+    const respuesta = {
+      mensaje: 'Si el correo está registrado, te enviamos un enlace para restablecer tu contraseña.',
+    };
+    const usuario = await this.usuarioService.findByEmail(email);
+    if (!usuario || usuario.estado === EstadoUsuario.INACTIVO) return respuesta;
+
+    try {
+      const token = this.jwtService.sign(
+        { sub: usuario.id_usuario, proposito: 'recuperar-password' },
+        { secret: this.secretoRecuperacion(usuario), expiresIn: '1h' },
+      );
+      const base = (process.env.FRONTEND_URL ?? '').replace(/\/$/, '');
+      const enlace = `${base}/restablecer-password?token=${token}`;
+      const contenido = `Hola ${usuario.nombre}, recibimos un pedido para restablecer tu contraseña. Ingresá a este enlace (vence en 1 hora): ${enlace}. Si no fuiste vos, ignorá este correo.`;
+      const html = armarCorreoHtml({
+        saludo: `Hola ${usuario.nombre},`,
+        parrafos: [
+          'Recibimos un pedido para restablecer la contraseña de tu cuenta en Belissa Joyas.',
+          'El enlace vence en 1 hora y solo se puede usar una vez.',
+        ],
+        boton: { texto: 'Restablecer contraseña', url: enlace },
+        pie: 'Si no fuiste vos, ignorá este correo: tu contraseña no cambia.',
+      });
+      await this.emailService.enviar(usuario.email, 'Restablecer tu contraseña - Belissa Joyas', contenido, html);
+    } catch (err) {
+      this.logger.warn(`No se pudo enviar el correo de recuperación a ${usuario.email}: ${(err as Error).message}`);
+    }
+    return respuesta;
+  }
+
+  async restablecerPassword(token: string, password: string) {
+    const invalido = new BadRequestException('El enlace no es válido o ya venció. Pedí uno nuevo.');
+    const datos = this.jwtService.decode(token) as { sub?: number; proposito?: string } | null;
+    if (!datos?.sub || datos.proposito !== 'recuperar-password') throw invalido;
+
+    const usuario = await this.usuarioService.findById(datos.sub);
+    if (!usuario || usuario.estado === EstadoUsuario.INACTIVO) throw invalido;
+
+    try {
+      this.jwtService.verify(token, { secret: this.secretoRecuperacion(usuario) });
+    } catch {
+      throw invalido;
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+    await this.usuarioService.save({ ...usuario, password_hash });
+    return { mensaje: 'Tu contraseña se actualizó. Ya podés iniciar sesión.' };
   }
 
   private generarToken(usuario: any) {
