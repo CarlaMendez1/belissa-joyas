@@ -19,7 +19,11 @@ export class UsuarioService {
   }
 
   findByEmail(email: string): Promise<Usuario | null> {
-    return this.repo.findOneBy({ email });
+    // Sin distinguir mayúsculas: ANA@x.com y ana@x.com son la misma cuenta
+    return this.repo
+      .createQueryBuilder('u')
+      .where('LOWER(u.email) = LOWER(:email)', { email: (email ?? '').trim() })
+      .getOne();
   }
 
   save(usuario: Partial<Usuario>): Promise<Usuario> {

@@ -20,7 +20,7 @@ describe('VarianteService', () => {
     findOneBy: jest.fn(),
     save: jest.fn(),
     update: jest.fn(),
-    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb), query: jest.fn().mockResolvedValue([]) },
+    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb), query: jest.fn().mockResolvedValue([]), findOneBy: jest.fn().mockResolvedValue({ id_producto: 1 }) },
   };
   const mockCaracRepo = { findBy: jest.fn() };
   const mockAuditoria = { registrar: jest.fn() };
@@ -273,6 +273,18 @@ describe('VarianteService', () => {
       mockRepo.findOneBy.mockResolvedValue(null);
       await expect(service.bajaLogica(99, 3)).rejects.toThrow(NotFoundException);
       expect(mockAuditoria.registrar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('validaciones de alta (hallazgos H-03 y H-13)', () => {
+    it('PU-VAR-20: rechaza crear una variante de un producto que no existe', async () => {
+      mockRepo.manager.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.create({ id_producto: 777, precio_venta: 100 } as any, 1)).rejects.toThrow('El producto indicado no existe');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-VAR-21: rechaza un precio menor a un centavo al editar', async () => {
+      await expect(service.update(1, { precio_venta: 0.001 }, 1)).rejects.toThrow('El precio debe ser de al menos');
     });
   });
 });

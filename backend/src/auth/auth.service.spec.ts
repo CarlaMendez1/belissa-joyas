@@ -6,6 +6,7 @@ import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { RolUsuario } from '../usuario/usuario.entity';
 import { EmailService } from '../email/email.service';
+import { BadRequestException } from '@nestjs/common';
 
 jest.mock('bcrypt');
 
@@ -13,6 +14,7 @@ describe('AuthService', () => {
   let authService: AuthService;
 
   const mockUsuarioService = {
+    findById: jest.fn(),
     findByEmail: jest.fn(),
     save: jest.fn(),
   };
@@ -229,6 +231,79 @@ describe('AuthService', () => {
       expect(mockJwtService.sign).toHaveBeenLastCalledWith(expect.objectContaining({ rol: RolUsuario.CLIENTE }), { expiresIn: '24h' });
       generar(usuario(RolUsuario.ADMINISTRADOR));
       expect(mockJwtService.sign).toHaveBeenLastCalledWith(expect.objectContaining({ rol: RolUsuario.ADMINISTRADOR }), { expiresIn: '8h' });
+    });
+  });
+
+  describe('recuperación de contraseña', () => {
+    const real = new JwtService({});
+    const usuario = { id_usuario: 7, nombre: 'Carla', email: 'carla@belissa.com', password_hash: 'hash-viejo', estado: 'activo' };
+    let service: AuthService;
+
+    beforeEach(() => {
+      process.env.JWT_SECRET = 'secreto-test';
+      process.env.FRONTEND_URL = 'https://tienda.test';
+      service = new AuthService(mockUsuarioService as any, real, mockEmailService as any);
+    });
+
+    const tokenDe = (u: any, opciones: any = {}) =>
+      real.sign({ sub: u.id_usuario, proposito: 'recuperar-password' }, { secret: `secreto-test.${u.password_hash}`, expiresIn: '1h', ...opciones });
+
+    it('PU-REC-01: envía el enlace por correo si el email existe', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue(usuario);
+      const r = await service.solicitarRecuperacion(usuario.email);
+      expect(mockEmailService.enviar).toHaveBeenCalledTimes(1);
+      expect(mockEmailService.enviar.mock.calls[0][2]).toContain('https://tienda.test/restablecer-password?token=');
+      expect(r.mensaje).toContain('Si el correo está registrado');
+    });
+
+    it('PU-REC-02: responde igual y no envía nada si el email no existe', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue(null);
+      const r = await service.solicitarRecuperacion('nadie@x.com');
+      expect(mockEmailService.enviar).not.toHaveBeenCalled();
+      expect(r.mensaje).toContain('Si el correo está registrado');
+    });
+
+    it('PU-REC-03: con un enlace válido cambia la contraseña', async () => {
+      mockUsuarioService.findById.mockResolvedValue(usuario);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hash-nuevo');
+      await service.restablecerPassword(tokenDe(usuario), 'nueva123');
+      expect(mockUsuarioService.save).toHaveBeenCalledWith(expect.objectContaining({ password_hash: 'hash-nuevo' }));
+    });
+
+    it('PU-REC-04: rechaza un enlace vencido', async () => {
+      mockUsuarioService.findById.mockResolvedValue(usuario);
+      await expect(service.restablecerPassword(tokenDe(usuario, { expiresIn: '-1s' }), 'nueva123')).rejects.toThrow(BadRequestException);
+      expect(mockUsuarioService.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-REC-05: el enlace no sirve dos veces (la contraseña ya cambió)', async () => {
+      const token = tokenDe(usuario);
+      mockUsuarioService.findById.mockResolvedValue({ ...usuario, password_hash: 'hash-nuevo' });
+      await expect(service.restablecerPassword(token, 'otra123')).rejects.toThrow(BadRequestException);
+    });
+
+    it('PU-REC-06: rechaza un token que no es de recuperación o está alterado', async () => {
+      await expect(service.restablecerPassword('basura', 'nueva123')).rejects.toThrow(BadRequestException);
+      const sesion = real.sign({ sub: 7, email: 'x' }, { secret: 'secreto-test' });
+      await expect(service.restablecerPassword(sesion, 'nueva123')).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('ingreso con Google y emails (hallazgos H-05, H-06)', () => {
+    it('PU-GOO-01: el email se guarda en minúsculas al registrarse', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('h');
+      mockUsuarioService.save.mockResolvedValue({ id_usuario: 1, nombre: 'A', email: 'ana@x.com', rol: RolUsuario.CLIENTE });
+      await authService.registro({ nombre: 'A', apellido: 'B', email: 'ANA@x.com ', password: '123456' });
+      expect(mockUsuarioService.findByEmail).toHaveBeenCalledWith('ana@x.com');
+      expect(mockUsuarioService.save).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@x.com' }));
+    });
+
+    it('PU-GOO-02: rechaza el ingreso si la cuenta ya está vinculada a otro Google', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue({ id_usuario: 1, email: 'ana@x.com', google_id: 'original' });
+      await expect(
+        authService.loginConGoogle({ email: 'ana@x.com', nombre: 'A', apellido: 'B', google_id: 'otro' }),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

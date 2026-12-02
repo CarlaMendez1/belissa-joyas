@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Producto, EstadoProducto } from './producto.entity.js';
+import { Subcategoria } from '../subcategoria/subcategoria.entity.js';
 import { CrearProductoDto } from './dto/crear-producto.dto.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
@@ -57,6 +58,8 @@ export class ProductoService {
   }
 
   async create(dto: CrearProductoDto, id_usuario_admin?: number): Promise<Producto> {
+    const subcategoria = await this.repo.manager.findOneBy(Subcategoria, { id_subcategoria: dto.id_subcategoria });
+    if (!subcategoria) throw new NotFoundException('La subcategoría indicada no existe');
     // Generar SKU automático — RF4
     const sku = `BEL-${Date.now()}`;
     const producto = await this.repo.save({ ...dto, codigo_sku: sku });
