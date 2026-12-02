@@ -14,7 +14,7 @@ describe('ProductoService', () => {
     findOneBy: jest.fn(),
     save: jest.fn(),
     update: jest.fn(),
-    manager: { query: jest.fn() },
+    manager: { query: jest.fn(), findOneBy: jest.fn().mockResolvedValue({ id_subcategoria: 1 }) },
   };
   const mockAuditoria = { registrar: jest.fn() };
 

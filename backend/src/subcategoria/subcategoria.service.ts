@@ -1,8 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Subcategoria } from './subcategoria.entity.js';
-import { EstadoGeneral } from '../categoria/categoria.entity.js';
+import { Categoria, EstadoGeneral } from '../categoria/categoria.entity.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { AccionAuditoria } from '../auditoria/log-auditoria.entity.js';
 import { tomar } from '../common/auditoria-utils.js';
@@ -24,6 +24,8 @@ export class SubcategoriaService {
   }
 
   async create(data: Partial<Subcategoria>, id_usuario_admin?: number): Promise<Subcategoria> {
+    const categoria = await this.repo.manager.findOneBy(Categoria, { id_categoria: data.id_categoria });
+    if (!categoria) throw new NotFoundException('La categoría indicada no existe');
     const subcategoria = await this.repo.save(data);
     await this.auditoriaService.registrar({
       id_usuario: id_usuario_admin,

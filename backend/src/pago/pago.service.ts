@@ -132,6 +132,13 @@ export class PagoService {
     // El tiempo de reserva vuelve a empezar mientras la clienta completa el pago
     await this.reservaStock.renovar(carrito.id_carrito);
 
+    // Un reintento (doble clic, recarga) no debe dejar dos compras abiertas para el mismo carrito:
+    // las anteriores sin pagar se cancelan y queda solo la última.
+    await this.ventaRepo.update(
+      { id_carrito: carrito.id_carrito, estado_compra: EstadoCompra.PENDIENTE },
+      { estado_compra: EstadoCompra.CANCELADA },
+    );
+
     const venta = await this.ventaRepo.save({
       id_usuario,
       id_carrito: carrito.id_carrito,
@@ -452,6 +459,22 @@ export class PagoService {
       if (venta.stock_descontado) {
         console.log(`[WEBHOOK] Stock de venta ${id_venta} ya descontado, se ignora este webhook duplicado.`);
         return false;
+      }
+
+      // Con el carrito bloqueado se evita que dos pagos del mismo carrito se confirmen a la vez
+      if (venta.id_carrito) {
+        await manager.findOne(Carrito, { where: { id_carrito: venta.id_carrito }, lock: { mode: 'pessimistic_write' } });
+        const yaPagada = await manager.findOne(Venta, {
+          where: { id_carrito: venta.id_carrito, stock_descontado: true },
+        });
+        if (yaPagada && yaPagada.id_venta !== id_venta) {
+          this.logger.warn(
+            `[WEBHOOK] PAGO DUPLICADO: la venta ${id_venta} se pagó, pero el carrito ${venta.id_carrito} ` +
+              `ya se cobró en la venta ${yaPagada.id_venta}. No se toca el stock; hay que reembolsar el pago.`,
+          );
+          await manager.update(Venta, { id_venta }, { estado_compra: EstadoCompra.CANCELADA });
+          return false;
+        }
       }
 
       estadoAnterior = venta.estado_compra;

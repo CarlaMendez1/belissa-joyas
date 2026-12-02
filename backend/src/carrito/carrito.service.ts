@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Carrito, EstadoCarrito } from './carrito.entity.js';
 import { ItemCarrito } from '../item-carrito/item-carrito.entity.js';
-import { Variante } from '../variante/variante.entity.js';
+import { Variante, EstadoVariante } from '../variante/variante.entity.js';
+import { EstadoProducto } from '../producto/producto.entity.js';
 import { AgregarItemDto } from './dto/agregar-item.dto.js';
 import { ClienteVipService } from '../cliente-vip/cliente-vip.service.js';
 import { ReservaStockService } from '../reserva-stock/reserva-stock.service.js';
@@ -69,8 +70,18 @@ export class CarritoService {
   }
 
   async agregarItem(id_usuario: number, dto: AgregarItemDto): Promise<any> {
-    const variante = await this.varianteRepo.findOneBy({ id_variante: dto.id_variante });
+    const variante = await this.varianteRepo.findOne({
+      where: { id_variante: dto.id_variante },
+      relations: { producto: true },
+    });
     if (!variante) throw new NotFoundException('Variante no encontrada');
+    if (
+      variante.estado !== EstadoVariante.ACTIVA ||
+      variante.producto?.estado === EstadoProducto.INACTIVO ||
+      Number(variante.precio_venta) <= 0
+    ) {
+      throw new BadRequestException('Este producto ya no está disponible');
+    }
 
     const maximo = await this.reservaStock.maxUnidades();
     if (maximo !== null && dto.cantidad > maximo) {

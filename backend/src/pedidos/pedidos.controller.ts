@@ -15,14 +15,14 @@ export class PedidosController {
   listar(
     @Query('estado_envio') estado_envio?: string,
     @Query('tipo_entrega') tipo_entrega?: string,
-    @Query('pagina') pagina?: string,
-    @Query('limite') limite?: string,
+    @Query('pagina', new ParseIntPipe({ optional: true })) pagina?: number,
+    @Query('limite', new ParseIntPipe({ optional: true })) limite?: number,
   ) {
     return this.service.listar({
       estado_envio: estado_envio || undefined,
       tipo_entrega: tipo_entrega || undefined,
-      pagina: pagina ? Number(pagina) : undefined,
-      limite: limite ? Number(limite) : undefined,
+      pagina,
+      limite,
     });
   }
 

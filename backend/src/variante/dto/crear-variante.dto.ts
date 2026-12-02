@@ -7,8 +7,8 @@ export class CrearVarianteDto {
   @Type(() => Number)
   id_producto: number;
 
-  @IsNumber()
-  @IsPositive()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'El precio debe tener hasta 2 decimales' })
+  @Min(0.01, { message: 'El precio debe ser de al menos $0,01' })
   @Type(() => Number)
   precio_venta: number;
 

@@ -8,6 +8,7 @@ const mockUsuarioRepository = {
   find: jest.fn(),
   findOneBy: jest.fn(),
   save: jest.fn(),
+  createQueryBuilder: jest.fn(),
 };
 
 describe('UsuarioService', () => {
@@ -72,12 +73,21 @@ describe('UsuarioService', () => {
   describe('findByEmail', () => {
     it('debería retornar un usuario si el email existe', async () => {
       const usuarioEsperado = { id_usuario: 1, email: 'carla@test.com' };
-      mockUsuarioRepository.findOneBy.mockResolvedValue(usuarioEsperado);
+      const qb = { where: jest.fn().mockReturnThis(), getOne: jest.fn().mockResolvedValue(usuarioEsperado) };
+      mockUsuarioRepository.createQueryBuilder.mockReturnValue(qb);
 
       const usuario = await service.findByEmail('carla@test.com');
 
       expect(usuario).toEqual(usuarioEsperado);
-      expect(mockUsuarioRepository.findOneBy).toHaveBeenCalledWith({ email: 'carla@test.com' });
+    });
+
+    it('PU-USR-05: busca sin distinguir mayúsculas ni espacios', async () => {
+      const qb = { where: jest.fn().mockReturnThis(), getOne: jest.fn().mockResolvedValue(null) };
+      mockUsuarioRepository.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findByEmail('  CARLA@Test.com ');
+
+      expect(qb.where).toHaveBeenCalledWith('LOWER(u.email) = LOWER(:email)', { email: 'CARLA@Test.com' });
     });
   });
 

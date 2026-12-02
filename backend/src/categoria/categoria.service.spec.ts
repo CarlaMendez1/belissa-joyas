@@ -10,8 +10,9 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity';
 describe('CategoriaService', () => {
   let service: CategoriaService;
 
-  const mockRepo = { find: jest.fn(), findOne: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() } };
+  const mockRepo = { find: jest.fn(), findOne: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() }, createQueryBuilder: jest.fn() };
   const mockQb = { innerJoin: jest.fn().mockReturnThis(), getMany: jest.fn() };
+  const mockQbNombre = { where: jest.fn().mockReturnThis(), getOne: jest.fn() };
   const mockOpcionRepo = { createQueryBuilder: jest.fn() };
   const mockAuditoria = { registrar: jest.fn() };
 
@@ -30,6 +31,8 @@ describe('CategoriaService', () => {
     jest.clearAllMocks();
     mockOpcionRepo.createQueryBuilder.mockReturnValue(mockQb);
     mockQb.innerJoin.mockReturnThis();
+    mockRepo.createQueryBuilder.mockReturnValue(mockQbNombre);
+    mockQbNombre.getOne.mockResolvedValue(null);
   });
 
   describe('findAll()', () => {

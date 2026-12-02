@@ -20,7 +20,7 @@ describe('VarianteService', () => {
     findOneBy: jest.fn(),
     save: jest.fn(),
     update: jest.fn(),
-    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb), query: jest.fn().mockResolvedValue([]) },
+    manager: { createQueryBuilder: jest.fn().mockReturnValue(qb), query: jest.fn().mockResolvedValue([]), findOneBy: jest.fn().mockResolvedValue({ id_producto: 1 }) },
   };
   const mockCaracRepo = { findBy: jest.fn() };
   const mockAuditoria = { registrar: jest.fn() };

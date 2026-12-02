@@ -10,7 +10,7 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity';
 describe('SubcategoriaService', () => {
   let service: SubcategoriaService;
 
-  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() } };
+  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn(), findOneBy: jest.fn().mockResolvedValue({ id_categoria: 1 }) } };
   const mockAuditoria = { registrar: jest.fn() };
 
   const solitarios = { id_subcategoria: 4, id_categoria: 1, nombre: 'Solitarios', descripcion: 'Anillos con una piedra', estado: EstadoGeneral.ACTIVA };

@@ -39,7 +39,8 @@ export class AuthService {
   }
 
   async registro(dto: RegistroDto) {
-    const existe = await this.usuarioService.findByEmail(dto.email);
+    const email = dto.email.trim().toLowerCase();
+    const existe = await this.usuarioService.findByEmail(email);
     if (existe) throw new ConflictException('El email ya está registrado');
 
     const password_hash = await bcrypt.hash(dto.password, 10);
@@ -47,7 +48,7 @@ export class AuthService {
     const usuario = await this.usuarioService.save({
       nombre: dto.nombre,
       apellido: dto.apellido,
-      email: dto.email,
+      email,
       password_hash,
       rol: RolUsuario.CLIENTE,
     });
@@ -67,13 +68,18 @@ export class AuthService {
   }
 
   async loginConGoogle(datos: { email: string; nombre: string; apellido: string; google_id: string }) {
-    let usuario = await this.usuarioService.findByEmail(datos.email);
+    const email = datos.email.trim().toLowerCase();
+    let usuario = await this.usuarioService.findByEmail(email);
+
+    if (usuario && usuario.google_id && usuario.google_id !== datos.google_id) {
+      throw new UnauthorizedException('Esta cuenta ya está vinculada a otra cuenta de Google');
+    }
 
     if (!usuario) {
       usuario = await this.usuarioService.save({
         nombre: datos.nombre,
         apellido: datos.apellido,
-        email: datos.email,
+        email,
         google_id: datos.google_id,
         rol: RolUsuario.CLIENTE,
       });
