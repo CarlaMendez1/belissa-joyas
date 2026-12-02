@@ -132,36 +132,40 @@ export class PagoService {
     // El tiempo de reserva vuelve a empezar mientras la clienta completa el pago
     await this.reservaStock.renovar(carrito.id_carrito);
 
-    // Un reintento (doble clic, recarga) no debe dejar dos compras abiertas para el mismo carrito:
-    // las anteriores sin pagar se cancelan y queda solo la última.
-    await this.ventaRepo.update(
-      { id_carrito: carrito.id_carrito, estado_compra: EstadoCompra.PENDIENTE },
-      { estado_compra: EstadoCompra.CANCELADA },
-    );
-
-    const venta = await this.ventaRepo.save({
-      id_usuario,
-      id_carrito: carrito.id_carrito,
-      precio_total: precioTotalConDescuento,
-      estado_compra: EstadoCompra.PENDIENTE,
-      metodo_pago: 'mercadopago',
-      stock_descontado: false,
-      tipo_entrega: dto.tipo_entrega,
-      costo_envio: String(envio.costo),
-      estado_envio: 'pendiente_despacho',
-      // Copia de la dirección: si el cliente la edita después, este pedido no cambia
-      ...(direccion && {
-        id_direccion: direccion.id_direccion,
-        envio_destinatario: direccion.nombre_destinatario,
-        envio_telefono: direccion.telefono,
-        envio_calle: direccion.calle,
-        envio_numero: direccion.numero,
-        envio_piso_depto: direccion.piso_depto,
-        envio_localidad: direccion.localidad,
-        envio_provincia: direccion.provincia.nombre,
-        envio_codigo_postal: direccion.codigo_postal,
-        envio_observaciones: direccion.observaciones,
-      }),
+    // Un reintento (doble clic, recarga) no debe dejar dos compras abiertas para el mismo carrito.
+    // Con el carrito bloqueado, las compras anteriores sin pagar se cancelan y queda solo la última,
+    // aunque los dos pedidos lleguen al mismo tiempo.
+    const venta = await this.ventaRepo.manager.connection.transaction(async (manager) => {
+      await manager.query(`SELECT 1 FROM carrito WHERE id_carrito = $1 FOR UPDATE`, [carrito.id_carrito]);
+      await manager.update(
+        Venta,
+        { id_carrito: carrito.id_carrito, estado_compra: EstadoCompra.PENDIENTE },
+        { estado_compra: EstadoCompra.CANCELADA },
+      );
+      return manager.save(Venta, {
+        id_usuario,
+        id_carrito: carrito.id_carrito,
+        precio_total: precioTotalConDescuento,
+        estado_compra: EstadoCompra.PENDIENTE,
+        metodo_pago: 'mercadopago',
+        stock_descontado: false,
+        tipo_entrega: dto.tipo_entrega,
+        costo_envio: String(envio.costo),
+        estado_envio: 'pendiente_despacho',
+        // Copia de la dirección: si el cliente la edita después, este pedido no cambia
+        ...(direccion && {
+          id_direccion: direccion.id_direccion,
+          envio_destinatario: direccion.nombre_destinatario,
+          envio_telefono: direccion.telefono,
+          envio_calle: direccion.calle,
+          envio_numero: direccion.numero,
+          envio_piso_depto: direccion.piso_depto,
+          envio_localidad: direccion.localidad,
+          envio_provincia: direccion.provincia.nombre,
+          envio_codigo_postal: direccion.codigo_postal,
+          envio_observaciones: direccion.observaciones,
+        }),
+      });
     });
 
     for (const item of itemsConDescuento) {

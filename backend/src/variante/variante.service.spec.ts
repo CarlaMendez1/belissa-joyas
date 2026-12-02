@@ -275,4 +275,16 @@ describe('VarianteService', () => {
       expect(mockAuditoria.registrar).not.toHaveBeenCalled();
     });
   });
+
+  describe('validaciones de alta (hallazgos H-03 y H-13)', () => {
+    it('PU-VAR-20: rechaza crear una variante de un producto que no existe', async () => {
+      mockRepo.manager.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.create({ id_producto: 777, precio_venta: 100 } as any, 1)).rejects.toThrow('El producto indicado no existe');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-VAR-21: rechaza un precio menor a un centavo al editar', async () => {
+      await expect(service.update(1, { precio_venta: 0.001 }, 1)).rejects.toThrow('El precio debe ser de al menos');
+    });
+  });
 });

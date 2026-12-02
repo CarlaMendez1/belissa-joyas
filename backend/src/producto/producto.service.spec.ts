@@ -224,4 +224,12 @@ describe('ProductoService', () => {
       expect(mockRepo.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('subcategoría inexistente (hallazgo H-03)', () => {
+    it('PU-PRD-20: rechaza crear un producto en una subcategoría que no existe', async () => {
+      mockRepo.manager.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.create({ id_subcategoria: 777, nombre: 'X' } as any)).rejects.toThrow('La subcategoría indicada no existe');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -288,4 +288,22 @@ describe('AuthService', () => {
       await expect(service.restablecerPassword(sesion, 'nueva123')).rejects.toThrow(BadRequestException);
     });
   });
+
+  describe('ingreso con Google y emails (hallazgos H-05, H-06)', () => {
+    it('PU-GOO-01: el email se guarda en minúsculas al registrarse', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue(null);
+      (bcrypt.hash as jest.Mock).mockResolvedValue('h');
+      mockUsuarioService.save.mockResolvedValue({ id_usuario: 1, nombre: 'A', email: 'ana@x.com', rol: RolUsuario.CLIENTE });
+      await authService.registro({ nombre: 'A', apellido: 'B', email: 'ANA@x.com ', password: '123456' });
+      expect(mockUsuarioService.findByEmail).toHaveBeenCalledWith('ana@x.com');
+      expect(mockUsuarioService.save).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@x.com' }));
+    });
+
+    it('PU-GOO-02: rechaza el ingreso si la cuenta ya está vinculada a otro Google', async () => {
+      mockUsuarioService.findByEmail.mockResolvedValue({ id_usuario: 1, email: 'ana@x.com', google_id: 'original' });
+      await expect(
+        authService.loginConGoogle({ email: 'ana@x.com', nombre: 'A', apellido: 'B', google_id: 'otro' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
 });

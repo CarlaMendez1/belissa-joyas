@@ -217,4 +217,18 @@ describe('CategoriaService', () => {
       expect(mockOpcionRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
   });
+
+  describe('nombres repetidos (hallazgo H-02)', () => {
+    it('PU-CAT-20: rechaza crear una categoría con un nombre que ya existe', async () => {
+      mockQbNombre.getOne.mockResolvedValue(anillos);
+      await expect(service.create({ nombre: 'anillos' })).rejects.toThrow('Ya existe una categoría con ese nombre');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-CAT-21: al editar, el propio nombre no cuenta como repetido', async () => {
+      mockQbNombre.getOne.mockResolvedValue(anillos);
+      mockRepo.findOne.mockResolvedValue(anillos);
+      await expect(service.update(1, { nombre: 'Anillos' })).resolves.toBeDefined();
+    });
+  });
 });

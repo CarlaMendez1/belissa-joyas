@@ -124,4 +124,12 @@ describe('SubcategoriaService', () => {
       expect(mockAuditoria.registrar).not.toHaveBeenCalled();
     });
   });
+
+  describe('categoría inexistente (hallazgo H-03)', () => {
+    it('PU-SUB-20: rechaza crear una subcategoría en una categoría que no existe', async () => {
+      mockRepo.manager.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.create({ id_categoria: 999, nombre: 'X' })).rejects.toThrow('La categoría indicada no existe');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+  });
 });

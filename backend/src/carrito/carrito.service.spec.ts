@@ -115,6 +115,19 @@ describe('CarritoService', () => {
   });
 
   describe('agregarItem()', () => {
+    it('PU-CRT-20: rechaza una variante dada de baja (hallazgo H-13)', async () => {
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'inactiva', stock_disponible: 5, precio_venta: 500 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow('Este producto ya no está disponible');
+      expect(mockItemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-CRT-21: rechaza un producto dado de baja o con precio 0', async () => {
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', producto: { estado: 'inactiva' }, stock_disponible: 5, precio_venta: 500 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(BadRequestException);
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 5, precio_venta: 0 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(BadRequestException);
+    });
+
     it('debe lanzar NotFoundException si la variante no existe', async () => {
       mockVarianteRepo.findOne.mockResolvedValue(null);
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(NotFoundException);
