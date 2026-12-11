@@ -10,8 +10,9 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity';
 describe('CategoriaService', () => {
   let service: CategoriaService;
 
-  const mockRepo = { find: jest.fn(), findOne: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() } };
+  const mockRepo = { find: jest.fn(), findOne: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() }, createQueryBuilder: jest.fn() };
   const mockQb = { innerJoin: jest.fn().mockReturnThis(), getMany: jest.fn() };
+  const mockQbNombre = { where: jest.fn().mockReturnThis(), getOne: jest.fn() };
   const mockOpcionRepo = { createQueryBuilder: jest.fn() };
   const mockAuditoria = { registrar: jest.fn() };
 
@@ -30,6 +31,8 @@ describe('CategoriaService', () => {
     jest.clearAllMocks();
     mockOpcionRepo.createQueryBuilder.mockReturnValue(mockQb);
     mockQb.innerJoin.mockReturnThis();
+    mockRepo.createQueryBuilder.mockReturnValue(mockQbNombre);
+    mockQbNombre.getOne.mockResolvedValue(null);
   });
 
   describe('findAll()', () => {
@@ -212,6 +215,20 @@ describe('CategoriaService', () => {
       mockRepo.findOne.mockResolvedValue(null);
       await expect(service.obtenerOpcionesPorCategoria(99)).rejects.toThrow(NotFoundException);
       expect(mockOpcionRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('nombres repetidos (hallazgo H-02)', () => {
+    it('PU-CAT-20: rechaza crear una categoría con un nombre que ya existe', async () => {
+      mockQbNombre.getOne.mockResolvedValue(anillos);
+      await expect(service.create({ nombre: 'anillos' })).rejects.toThrow('Ya existe una categoría con ese nombre');
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-CAT-21: al editar, el propio nombre no cuenta como repetido', async () => {
+      mockQbNombre.getOne.mockResolvedValue(anillos);
+      mockRepo.findOne.mockResolvedValue(anillos);
+      await expect(service.update(1, { nombre: 'Anillos' })).resolves.toBeDefined();
     });
   });
 });

@@ -66,7 +66,24 @@ export class CategoriaService {
     return categoria;
   }
 
+  // Evita el error 500 de la base: el nombre es único (aunque la categoría esté dada de baja)
+  private async validarNombreLibre(nombre: string | undefined, id_propio?: number) {
+    if (!nombre) return;
+    const otra = await this.repo
+      .createQueryBuilder('c')
+      .where('LOWER(c.nombre) = LOWER(:nombre)', { nombre: nombre.trim() })
+      .getOne();
+    if (otra && otra.id_categoria !== id_propio) {
+      throw new ConflictException(
+        otra.estado === EstadoGeneral.ACTIVA
+          ? 'Ya existe una categoría con ese nombre'
+          : 'Ya existe una categoría con ese nombre dada de baja',
+      );
+    }
+  }
+
   async create(data: Partial<Categoria>, id_usuario_admin?: number): Promise<Categoria> {
+    await this.validarNombreLibre(data.nombre);
     const categoria = await this.repo.save(data);
     await this.auditoriaService.registrar({
       id_usuario: id_usuario_admin,
@@ -80,6 +97,7 @@ export class CategoriaService {
 
   async update(id: number, data: Partial<Categoria>, id_usuario_admin?: number): Promise<Categoria> {
     const antes = await this.findById(id);
+    await this.validarNombreLibre(data.nombre, id);
     await this.repo.update(id, data);
     const despues = await this.findById(id);
     const claves = Object.keys(data);

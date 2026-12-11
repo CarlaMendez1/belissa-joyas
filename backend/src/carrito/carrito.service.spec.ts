@@ -28,7 +28,7 @@ describe('CarritoService', () => {
   };
 
   const mockVarianteRepo = {
-    findOneBy: jest.fn(),
+    findOne: jest.fn(),
   };
 
   // La reserva: conBloqueo ejecuta el callback con un manager que usa el mismo repo de items
@@ -115,13 +115,26 @@ describe('CarritoService', () => {
   });
 
   describe('agregarItem()', () => {
+    it('PU-CRT-20: rechaza una variante dada de baja (hallazgo H-13)', async () => {
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'inactiva', stock_disponible: 5, precio_venta: 500 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow('Este producto ya no está disponible');
+      expect(mockItemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('PU-CRT-21: rechaza un producto dado de baja o con precio 0', async () => {
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', producto: { estado: 'inactiva' }, stock_disponible: 5, precio_venta: 500 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(BadRequestException);
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 5, precio_venta: 0 });
+      await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(BadRequestException);
+    });
+
     it('debe lanzar NotFoundException si la variante no existe', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue(null);
+      mockVarianteRepo.findOne.mockResolvedValue(null);
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 1 })).rejects.toThrow(NotFoundException);
     });
 
     it('debe lanzar BadRequestException si no hay stock suficiente', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 2 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 2 });
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockReserva.stockReal = 2;
       // Intentamos agregar 5, pero hay 2
@@ -130,7 +143,7 @@ describe('CarritoService', () => {
     });
 
     it('descuenta lo que otras clientas tienen reservado del stock libre', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 5, precio_venta: 500 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 5, precio_venta: 500 });
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockReserva.stockReal = 5;
       // Hay 5 en stock pero otra clienta reservó 4: queda 1 libre
@@ -142,7 +155,7 @@ describe('CarritoService', () => {
     });
 
     it('avisa que no hay unidades cuando todo el stock está reservado', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 3, precio_venta: 500 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 3, precio_venta: 500 });
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockReserva.stockReal = 3;
       mockReserva.reservadoPorOtros.mockResolvedValue(new Map([[99, 3]]));
@@ -150,7 +163,7 @@ describe('CarritoService', () => {
     });
 
     it('sin tope configurado, permite pedir cualquier cantidad mientras haya stock libre', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 50, precio_venta: 500 });
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockReserva.maxUnidades.mockResolvedValue(null);
       mockReserva.stockReal = 50;
@@ -165,7 +178,7 @@ describe('CarritoService', () => {
     });
 
     it('si hay un tope configurado, lo respeta', async () => {
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 50, precio_venta: 500 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 50, precio_venta: 500 });
       mockReserva.maxUnidades.mockResolvedValue(5);
       await expect(service.agregarItem(1, { id_variante: 99, cantidad: 6 })).rejects.toThrow(/hasta 5 unidades/);
       expect(mockReserva.conBloqueo).not.toHaveBeenCalled();
@@ -173,7 +186,7 @@ describe('CarritoService', () => {
 
     it('debe agregar un item nuevo y recalcular el subtotal', async () => {
       // 1. Variante existe con stock 10 y cuesta $500
-      mockVarianteRepo.findOneBy.mockResolvedValue({ id_variante: 99, stock_disponible: 10, precio_venta: 500 });
+      mockVarianteRepo.findOne.mockResolvedValue({ id_variante: 99, estado: 'activa', stock_disponible: 10, precio_venta: 500 });
       // 2. Carrito activo existe
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       // 3. El item no estaba en el carrito

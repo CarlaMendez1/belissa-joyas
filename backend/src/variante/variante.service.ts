@@ -3,6 +3,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { Variante, EstadoVariante } from './variante.entity.js';
+import { Producto } from '../producto/producto.entity.js';
 import { Caracteristica } from '../caracteristica/caracteristica.entity.js';
 import { CrearVarianteDto } from './dto/crear-variante.dto.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
@@ -92,6 +93,8 @@ export class VarianteService {
 
   async create(dto: CrearVarianteDto, id_usuario_admin: number): Promise<Variante> {
     if (dto.stock_disponible !== undefined) this.validarStock(dto.stock_disponible);
+    const producto = await this.repo.manager.findOneBy(Producto, { id_producto: dto.id_producto });
+    if (!producto) throw new NotFoundException('El producto indicado no existe');
     if (dto.caracteristicas?.length) {
       await this.validarCaracteristicasPorCategoria(dto.id_producto, dto.caracteristicas);
     }
@@ -145,6 +148,12 @@ export class VarianteService {
 
   async update(id: number, dto: Partial<CrearVarianteDto>, id_usuario_admin: number): Promise<Variante> {
     if (dto.stock_disponible !== undefined) this.validarStock(dto.stock_disponible);
+    if (dto.precio_venta !== undefined) {
+      const precio = Number(dto.precio_venta);
+      if (!Number.isFinite(precio) || precio < 0.01) {
+        throw new BadRequestException('El precio debe ser de al menos $0,01');
+      }
+    }
     const variante = await this.repo.findOneBy({ id_variante: id });
     if (!variante) throw new NotFoundException(`Variante ${id} no encontrada`);
 

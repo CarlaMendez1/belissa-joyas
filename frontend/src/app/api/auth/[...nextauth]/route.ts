@@ -58,6 +58,8 @@ const handler = NextAuth({
               apellido,
               google_id: account.providerAccountId,
             },
+            // Clave compartida con el backend: solo este servidor puede usar ese endpoint
+            { headers: { 'x-clave-interna': process.env.INTERNAL_API_KEY ?? '' } },
           );
 
           // Guardamos el JWT propio y el rol dentro del objeto user,

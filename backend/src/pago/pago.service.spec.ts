@@ -38,6 +38,7 @@ describe('PagoService', () => {
     findOne: jest.fn(),
     find: jest.fn(),
     update: jest.fn(),
+    save: jest.fn(),
     query: jest.fn().mockResolvedValue([{ stock_disponible: 100 }]),
     createQueryBuilder: jest.fn().mockReturnValue({
       update: jest.fn().mockReturnThis(),
@@ -52,7 +53,7 @@ describe('PagoService', () => {
   };
 
   // 3. Mocks de Repositorios
-  const mockCarritoRepo = { findOne: jest.fn() };
+  const mockCarritoRepo = { findOne: jest.fn(), save: jest.fn() };
   const mockItemRepo = { find: jest.fn() };
   const mockReservaStock = {
     reservadoPorOtros: jest.fn().mockResolvedValue(new Map()),
@@ -136,6 +137,17 @@ describe('PagoService', () => {
       await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(NotFoundException);
     });
 
+    it('PU-PAG-22: reactiva el carrito abandonado si la clienta sigue en el checkout', async () => {
+      const abandonado = { id_carrito: 7, estado: EstadoCarrito.ABANDONADO };
+      mockCarritoRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(abandonado);
+      mockCarritoRepo.save.mockImplementation(async (c: any) => c);
+      mockItemRepo.find.mockResolvedValue([]);
+
+      // el carrito está vacío, pero llegó a buscarse: se lo reactivó en lugar de responder "no hay carrito activo"
+      await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(BadRequestException);
+      expect(mockCarritoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id_carrito: 7, estado: EstadoCarrito.ACTIVO }));
+    });
+
     it('debe lanzar BadRequestException si el carrito está vacío', async () => {
       mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
       mockItemRepo.find.mockResolvedValue([]);
@@ -150,15 +162,34 @@ describe('PagoService', () => {
       mockClienteVipService.obtenerPorUsuario.mockResolvedValue({
         nivel: { porcentaje_descuento: 10 },
       });
-      mockVentaRepo.save.mockResolvedValue({ id_venta: 99, precio_total: 180 });
+      mockManager.save.mockResolvedValue({ id_venta: 99, precio_total: 180 });
 
       const resultado = await service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any);
 
-      expect(mockVentaRepo.save).toHaveBeenCalledWith(expect.objectContaining({ precio_total: 180 }));
+      expect(mockManager.save).toHaveBeenCalledWith(Venta, expect.objectContaining({ precio_total: 180 }));
       // la reserva vuelve a empezar mientras se paga
       expect(mockReservaStock.renovar).toHaveBeenCalledWith(1);
       expect(mockDetalleRepo.save).toHaveBeenCalledTimes(1);
       expect(resultado).toEqual({ init_point: 'https://mp.com/pay', id_venta: 99 });
+    });
+
+    it('PU-PAG-21: cancela las compras abiertas anteriores del mismo carrito antes de crear la nueva (hallazgo H-01)', async () => {
+      mockCarritoRepo.findOne.mockResolvedValue({ id_carrito: 1 });
+      mockItemRepo.find.mockResolvedValue([
+        { id_variante: 10, cantidad: 1, precio_unitario: '100', variante: { codigo_sku: 'SKU1', stock_disponible: 10 } },
+      ]);
+      mockClienteVipService.obtenerPorUsuario.mockResolvedValue(null);
+      mockManager.save.mockResolvedValue({ id_venta: 100, precio_total: 100 });
+
+      await service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any);
+
+      // con el carrito bloqueado (FOR UPDATE) para que dos pedidos simultáneos no se pisen
+      expect(mockManager.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE'), [1]);
+      expect(mockManager.update).toHaveBeenCalledWith(
+        Venta,
+        { id_carrito: 1, estado_compra: EstadoCompra.PENDIENTE },
+        { estado_compra: EstadoCompra.CANCELADA },
+      );
     });
   });
 
@@ -216,6 +247,22 @@ describe('PagoService', () => {
         { estado_compra: EstadoCompra.CONFIRMADA, stock_descontado: true }
       );
       expect(mockClienteVipService.recalcularNivel).toHaveBeenCalledWith(1);
+    });
+
+    it('PU-PAG-20: un segundo pago del mismo carrito no descuenta stock ni confirma la venta (hallazgo H-01)', async () => {
+      mockPaymentGet.mockResolvedValue({ external_reference: '99', status: 'approved' });
+      mockManager.findOne
+        .mockResolvedValueOnce({ id_venta: 99, stock_descontado: false, id_carrito: 1 }) // la venta
+        .mockResolvedValueOnce({ id_carrito: 1 }) // el carrito bloqueado
+        .mockResolvedValueOnce({ id_venta: 50, stock_descontado: true, id_carrito: 1 }); // ya cobrado en otra venta
+      mockManager.find.mockClear();
+
+      await service.procesarWebhook({ type: 'payment', 'data.id': '124' }, {});
+
+      expect(mockManager.update).toHaveBeenCalledWith(Venta, { id_venta: 99 }, { estado_compra: EstadoCompra.CANCELADA });
+      expect(mockManager.update).not.toHaveBeenCalledWith(Venta, expect.anything(), expect.objectContaining({ stock_descontado: true }));
+      expect(mockManager.find).not.toHaveBeenCalled();
+      expect(mockClienteVipService.recalcularNivel).not.toHaveBeenCalled();
     });
 
     it('BARRERA DE CONCURRENCIA: debe detener hilos duplicados si el stock ya fue descontado', async () => {

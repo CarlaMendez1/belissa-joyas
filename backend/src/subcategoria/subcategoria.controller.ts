@@ -3,6 +3,7 @@ import { SubcategoriaService } from './subcategoria.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { CrearSubcategoriaDto } from './dto/crear-subcategoria.dto.js';
 
 @Controller('subcategorias')
 export class SubcategoriaController {
@@ -19,7 +20,7 @@ export class SubcategoriaController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('administrador')
   @Post()
-  create(@Body() body: any, @Request() req: any) {
+  create(@Body() body: CrearSubcategoriaDto, @Request() req: any) {
     return this.service.create(body, req.user.id_usuario);
   }
 

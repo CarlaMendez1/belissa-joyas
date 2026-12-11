@@ -49,9 +49,21 @@ export class PagoService {
   // dirección y costo de envío. Lo usan tanto el resumen que ve el cliente como la
   // creación del pago, así los dos siempre coinciden.
   private async prepararCheckout(id_usuario: number, dto: CrearPreferenciaDto) {
-    const carrito = await this.carritoRepo.findOne({
+    let carrito = await this.carritoRepo.findOne({
       where: { id_usuario, estado: EstadoCarrito.ACTIVO },
     });
+    if (!carrito) {
+      // La tarea automática puede marcar como abandonado un carrito mientras la clienta
+      // todavía está en el checkout. Si sigue ahí, se lo reactiva en vez de bloquearla.
+      const abandonado = await this.carritoRepo.findOne({
+        where: { id_usuario, estado: EstadoCarrito.ABANDONADO },
+        order: { fecha_ultima_act: 'DESC' },
+      });
+      if (abandonado) {
+        abandonado.estado = EstadoCarrito.ACTIVO;
+        carrito = await this.carritoRepo.save(abandonado);
+      }
+    }
     if (!carrito) throw new NotFoundException('No hay un carrito activo');
 
     const items = await this.itemRepo.find({
@@ -132,29 +144,40 @@ export class PagoService {
     // El tiempo de reserva vuelve a empezar mientras la clienta completa el pago
     await this.reservaStock.renovar(carrito.id_carrito);
 
-    const venta = await this.ventaRepo.save({
-      id_usuario,
-      id_carrito: carrito.id_carrito,
-      precio_total: precioTotalConDescuento,
-      estado_compra: EstadoCompra.PENDIENTE,
-      metodo_pago: 'mercadopago',
-      stock_descontado: false,
-      tipo_entrega: dto.tipo_entrega,
-      costo_envio: String(envio.costo),
-      estado_envio: 'pendiente_despacho',
-      // Copia de la dirección: si el cliente la edita después, este pedido no cambia
-      ...(direccion && {
-        id_direccion: direccion.id_direccion,
-        envio_destinatario: direccion.nombre_destinatario,
-        envio_telefono: direccion.telefono,
-        envio_calle: direccion.calle,
-        envio_numero: direccion.numero,
-        envio_piso_depto: direccion.piso_depto,
-        envio_localidad: direccion.localidad,
-        envio_provincia: direccion.provincia.nombre,
-        envio_codigo_postal: direccion.codigo_postal,
-        envio_observaciones: direccion.observaciones,
-      }),
+    // Un reintento (doble clic, recarga) no debe dejar dos compras abiertas para el mismo carrito.
+    // Con el carrito bloqueado, las compras anteriores sin pagar se cancelan y queda solo la última,
+    // aunque los dos pedidos lleguen al mismo tiempo.
+    const venta = await this.ventaRepo.manager.connection.transaction(async (manager) => {
+      await manager.query(`SELECT 1 FROM carrito WHERE id_carrito = $1 FOR UPDATE`, [carrito.id_carrito]);
+      await manager.update(
+        Venta,
+        { id_carrito: carrito.id_carrito, estado_compra: EstadoCompra.PENDIENTE },
+        { estado_compra: EstadoCompra.CANCELADA },
+      );
+      return manager.save(Venta, {
+        id_usuario,
+        id_carrito: carrito.id_carrito,
+        precio_total: precioTotalConDescuento,
+        estado_compra: EstadoCompra.PENDIENTE,
+        metodo_pago: 'mercadopago',
+        stock_descontado: false,
+        tipo_entrega: dto.tipo_entrega,
+        costo_envio: String(envio.costo),
+        estado_envio: 'pendiente_despacho',
+        // Copia de la dirección: si el cliente la edita después, este pedido no cambia
+        ...(direccion && {
+          id_direccion: direccion.id_direccion,
+          envio_destinatario: direccion.nombre_destinatario,
+          envio_telefono: direccion.telefono,
+          envio_calle: direccion.calle,
+          envio_numero: direccion.numero,
+          envio_piso_depto: direccion.piso_depto,
+          envio_localidad: direccion.localidad,
+          envio_provincia: direccion.provincia.nombre,
+          envio_codigo_postal: direccion.codigo_postal,
+          envio_observaciones: direccion.observaciones,
+        }),
+      });
     });
 
     for (const item of itemsConDescuento) {
@@ -452,6 +475,22 @@ export class PagoService {
       if (venta.stock_descontado) {
         console.log(`[WEBHOOK] Stock de venta ${id_venta} ya descontado, se ignora este webhook duplicado.`);
         return false;
+      }
+
+      // Con el carrito bloqueado se evita que dos pagos del mismo carrito se confirmen a la vez
+      if (venta.id_carrito) {
+        await manager.findOne(Carrito, { where: { id_carrito: venta.id_carrito }, lock: { mode: 'pessimistic_write' } });
+        const yaPagada = await manager.findOne(Venta, {
+          where: { id_carrito: venta.id_carrito, stock_descontado: true },
+        });
+        if (yaPagada && yaPagada.id_venta !== id_venta) {
+          this.logger.warn(
+            `[WEBHOOK] PAGO DUPLICADO: la venta ${id_venta} se pagó, pero el carrito ${venta.id_carrito} ` +
+              `ya se cobró en la venta ${yaPagada.id_venta}. No se toca el stock; hay que reembolsar el pago.`,
+          );
+          await manager.update(Venta, { id_venta }, { estado_compra: EstadoCompra.CANCELADA });
+          return false;
+        }
       }
 
       estadoAnterior = venta.estado_compra;

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, UploadedFile, UseInterceptors, Request } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Param, Body, UseGuards, UploadedFile, UseInterceptors, Request, BadRequestException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { VarianteService } from './variante.service.js';
 import { CrearVarianteDto } from './dto/crear-variante.dto.js';
@@ -41,7 +41,14 @@ export class VarianteController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('administrador')
   @Patch(':id/stock')
-  actualizarStock(@Param('id') id: string, @Body('cantidad') cantidad: number, @Request() req: any) {
+  actualizarStock(
+    @Param('id') id: string,
+    @Body() body: { cantidad?: number; stock_disponible?: number },
+    @Request() req: any,
+  ) {
+    // Acepta "cantidad" o "stock_disponible" (el nombre que usa el resto de la API)
+    const cantidad = body?.cantidad ?? body?.stock_disponible;
+    if (cantidad === undefined) throw new BadRequestException('Falta indicar la cantidad de stock');
     return this.service.actualizarStock(+id, cantidad, req.user.id_usuario);
   }
 

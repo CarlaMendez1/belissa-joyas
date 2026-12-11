@@ -3,6 +3,9 @@ import { AuthService } from './auth.service';
 import { RegistroDto } from './dto/registro.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { ClaveInternaGuard } from './clave-interna.guard';
+import { LoginGoogleDto } from './dto/login-google.dto';
+import { OlvidePasswordDto, RestablecerPasswordDto } from './dto/recuperar-password.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -18,10 +21,22 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  @Post('olvide-password')
+  olvidePassword(@Body() dto: OlvidePasswordDto) {
+    return this.authService.solicitarRecuperacion(dto.email);
+  }
+
+  @Post('restablecer-password')
+  restablecerPassword(@Body() dto: RestablecerPasswordDto) {
+    return this.authService.restablecerPassword(dto.token, dto.password);
+  }
+
+  // Solo lo llama el servidor del frontend (NextAuth), que ya verificó la identidad con Google
+  @UseGuards(ClaveInternaGuard)
   @Post('google')
-loginConGoogle(@Body() body: { email: string; nombre: string; apellido: string; google_id: string }) {
-  return this.authService.loginConGoogle(body);
-}
+  loginConGoogle(@Body() body: LoginGoogleDto) {
+    return this.authService.loginConGoogle(body);
+  }
 
   // Ruta protegida de prueba
   @UseGuards(JwtAuthGuard)

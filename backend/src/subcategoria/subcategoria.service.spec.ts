@@ -10,7 +10,7 @@ import { AccionAuditoria } from '../auditoria/log-auditoria.entity';
 describe('SubcategoriaService', () => {
   let service: SubcategoriaService;
 
-  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn() } };
+  const mockRepo = { find: jest.fn(), findOneBy: jest.fn(), save: jest.fn(), update: jest.fn(), manager: { query: jest.fn(), findOneBy: jest.fn().mockResolvedValue({ id_categoria: 1 }) } };
   const mockAuditoria = { registrar: jest.fn() };
 
   const solitarios = { id_subcategoria: 4, id_categoria: 1, nombre: 'Solitarios', descripcion: 'Anillos con una piedra', estado: EstadoGeneral.ACTIVA };
@@ -122,6 +122,14 @@ describe('SubcategoriaService', () => {
       mockRepo.findOneBy.mockResolvedValue(null);
       await expect(service.bajaLogica(99)).resolves.toBeNull();
       expect(mockAuditoria.registrar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('categoría inexistente (hallazgo H-03)', () => {
+    it('PU-SUB-20: rechaza crear una subcategoría en una categoría que no existe', async () => {
+      mockRepo.manager.findOneBy.mockResolvedValueOnce(null);
+      await expect(service.create({ id_categoria: 999, nombre: 'X' })).rejects.toThrow('La categoría indicada no existe');
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
   });
 });
