@@ -53,7 +53,7 @@ describe('PagoService', () => {
   };
 
   // 3. Mocks de Repositorios
-  const mockCarritoRepo = { findOne: jest.fn() };
+  const mockCarritoRepo = { findOne: jest.fn(), save: jest.fn() };
   const mockItemRepo = { find: jest.fn() };
   const mockReservaStock = {
     reservadoPorOtros: jest.fn().mockResolvedValue(new Map()),
@@ -135,6 +135,17 @@ describe('PagoService', () => {
     it('debe lanzar NotFoundException si no hay carrito activo', async () => {
       mockCarritoRepo.findOne.mockResolvedValue(null);
       await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(NotFoundException);
+    });
+
+    it('PU-PAG-22: reactiva el carrito abandonado si la clienta sigue en el checkout', async () => {
+      const abandonado = { id_carrito: 7, estado: EstadoCarrito.ABANDONADO };
+      mockCarritoRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(abandonado);
+      mockCarritoRepo.save.mockImplementation(async (c: any) => c);
+      mockItemRepo.find.mockResolvedValue([]);
+
+      // el carrito está vacío, pero llegó a buscarse: se lo reactivó en lugar de responder "no hay carrito activo"
+      await expect(service.crearPreferencia(1, { tipo_entrega: 'retiro' } as any)).rejects.toThrow(BadRequestException);
+      expect(mockCarritoRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id_carrito: 7, estado: EstadoCarrito.ACTIVO }));
     });
 
     it('debe lanzar BadRequestException si el carrito está vacío', async () => {

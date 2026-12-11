@@ -49,9 +49,21 @@ export class PagoService {
   // dirección y costo de envío. Lo usan tanto el resumen que ve el cliente como la
   // creación del pago, así los dos siempre coinciden.
   private async prepararCheckout(id_usuario: number, dto: CrearPreferenciaDto) {
-    const carrito = await this.carritoRepo.findOne({
+    let carrito = await this.carritoRepo.findOne({
       where: { id_usuario, estado: EstadoCarrito.ACTIVO },
     });
+    if (!carrito) {
+      // La tarea automática puede marcar como abandonado un carrito mientras la clienta
+      // todavía está en el checkout. Si sigue ahí, se lo reactiva en vez de bloquearla.
+      const abandonado = await this.carritoRepo.findOne({
+        where: { id_usuario, estado: EstadoCarrito.ABANDONADO },
+        order: { fecha_ultima_act: 'DESC' },
+      });
+      if (abandonado) {
+        abandonado.estado = EstadoCarrito.ACTIVO;
+        carrito = await this.carritoRepo.save(abandonado);
+      }
+    }
     if (!carrito) throw new NotFoundException('No hay un carrito activo');
 
     const items = await this.itemRepo.find({
